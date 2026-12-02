@@ -3,7 +3,7 @@
 **Role:** Senior Product Designer  
 **Scope:** Core Mobile-First Touch Components  
 **Target:** Svelte 5 + Tailwind CSS v4 + DaisyUI  
-**Date:** 16 September 2026  
+**Date:** 16 September 2026
 
 ---
 
@@ -18,6 +18,7 @@ The primary action component anchors critical user commitments (capturing a slip
 ```
 
 ### 1.1 Visual Anatomy
+
 - **Height**: Fixed `48px` (`--space-2xl`) fulfilling the WCAG touch target boundary.
 - **Padding**: Horizontal `24px` (`--space-lg`), Vertical `12px` (`--space-sm`).
 - **Border**: `1px solid transparent` (reserves border pixel to prevent focus shift).
@@ -31,16 +32,17 @@ The primary action component anchors critical user commitments (capturing a slip
 
 ### 1.2 Interactive States
 
-| State | Light Mode | Dark Mode | Behavior / Feedback |
-|:---|:---|:---|:---|
-| **Default** | Bg `#2563EB`, Text `#FFFFFF`, Border `transparent` | Bg `#3B82F6`, Text `#0F172A`, Border `transparent` | Rest state with subtle shadow |
-| **Hover** | Bg `#1D4ED8`, Text `#FFFFFF`, Shadow `shadow-md` | Bg `#60A5FA`, Text `#0F172A`, Shadow `shadow-md` | Pointer device proximity |
-| **Focus** | Outline `2px solid #2563EB`, Offset `2px` | Outline `2px solid #60A5FA`, Offset `2px` | Keyboard / accessibility focus |
-| **Active** | Bg `#1E40AF`, Scale `0.98` | Bg `#2563EB`, Scale `0.98` | Tactile spring press feedback |
-| **Disabled**| Bg `#E2E8F0`, Text `#94A3B8`, Cursor `not-allowed` | Bg `#1E293B`, Text `#475569`, Cursor `not-allowed` | Form invalid or submit in progress |
-| **Error** | Bg `#DC2626`, Text `#FFFFFF` | Bg `#EF4444`, Text `#FFFFFF` | Submission failed / retry state |
+| State        | Light Mode                                         | Dark Mode                                          | Behavior / Feedback                |
+| :----------- | :------------------------------------------------- | :------------------------------------------------- | :--------------------------------- |
+| **Default**  | Bg `#2563EB`, Text `#FFFFFF`, Border `transparent` | Bg `#3B82F6`, Text `#0F172A`, Border `transparent` | Rest state with subtle shadow      |
+| **Hover**    | Bg `#1D4ED8`, Text `#FFFFFF`, Shadow `shadow-md`   | Bg `#60A5FA`, Text `#0F172A`, Shadow `shadow-md`   | Pointer device proximity           |
+| **Focus**    | Outline `2px solid #2563EB`, Offset `2px`          | Outline `2px solid #60A5FA`, Offset `2px`          | Keyboard / accessibility focus     |
+| **Active**   | Bg `#1E40AF`, Scale `0.98`                         | Bg `#2563EB`, Scale `0.98`                         | Tactile spring press feedback      |
+| **Disabled** | Bg `#E2E8F0`, Text `#94A3B8`, Cursor `not-allowed` | Bg `#1E293B`, Text `#475569`, Cursor `not-allowed` | Form invalid or submit in progress |
+| **Error**    | Bg `#DC2626`, Text `#FFFFFF`                       | Bg `#EF4444`, Text `#FFFFFF`                       | Submission failed / retry state    |
 
 ### 1.3 Responsive Behavior
+
 - **Mobile (< 640px)**: Full width (`w-full`) anchored at the bottom of bottom sheets and review dialogs.
 - **Desktop (≥ 640px)**: Auto width (`w-auto`), min-width `140px`, right-aligned inside modal footers.
 
@@ -61,6 +63,7 @@ The financial input field designed for rapid ZAR amount entry and AI extraction 
 ```
 
 ### 2.1 Visual Anatomy
+
 - **Height**: `52px` to provide generous mobile tap accuracy.
 - **Padding**: Left `44px` (reserving room for prefix), Right `40px` (for clear button), Top/Bottom `14px`.
 - **Border**: `1.5px solid` `--color-border-subtle` (`#E2E8F0` light / `#25334D` dark).
@@ -75,16 +78,17 @@ The financial input field designed for rapid ZAR amount entry and AI extraction 
 
 ### 2.2 Interactive States
 
-| State | Light Mode | Dark Mode | Visual Indicator |
-|:---|:---|:---|:---|
-| **Default** | Bg `#FFFFFF`, Text `#0F172A`, Border `#E2E8F0` | Bg `#161F30`, Text `#F8FAFC`, Border `#25334D` | Subtle interior shadow |
-| **Hover** | Border `#CBD5E1` | Border `#334155` | Border contrast increases |
-| **Focus** | Border `#2563EB`, Ring `0 0 0 3px rgba(37,99,235,0.15)` | Border `#3B82F6`, Ring `0 0 0 3px rgba(59,130,246,0.25)`| Glow ring; native cursor |
-| **Active** | Same as Focus | Same as Focus | Instant numeric keypad |
-| **Disabled**| Bg `#F1F5F9`, Text `#94A3B8`, Border `#E2E8F0` | Bg `#0F172A`, Text `#475569`, Border `#1E293B` | Non-editable state |
-| **Error** | Border `#DC2626`, Ring `0 0 0 3px rgba(220,38,38,0.15)` | Border `#EF4444`, Ring `0 0 0 3px rgba(239,68,68,0.25)` | Red helper text: "Enter valid amount" |
+| State        | Light Mode                                              | Dark Mode                                                | Visual Indicator                      |
+| :----------- | :------------------------------------------------------ | :------------------------------------------------------- | :------------------------------------ |
+| **Default**  | Bg `#FFFFFF`, Text `#0F172A`, Border `#E2E8F0`          | Bg `#161F30`, Text `#F8FAFC`, Border `#25334D`           | Subtle interior shadow                |
+| **Hover**    | Border `#CBD5E1`                                        | Border `#334155`                                         | Border contrast increases             |
+| **Focus**    | Border `#2563EB`, Ring `0 0 0 3px rgba(37,99,235,0.15)` | Border `#3B82F6`, Ring `0 0 0 3px rgba(59,130,246,0.25)` | Glow ring; native cursor              |
+| **Active**   | Same as Focus                                           | Same as Focus                                            | Instant numeric keypad                |
+| **Disabled** | Bg `#F1F5F9`, Text `#94A3B8`, Border `#E2E8F0`          | Bg `#0F172A`, Text `#475569`, Border `#1E293B`           | Non-editable state                    |
+| **Error**    | Border `#DC2626`, Ring `0 0 0 3px rgba(220,38,38,0.15)` | Border `#EF4444`, Ring `0 0 0 3px rgba(239,68,68,0.25)`  | Red helper text: "Enter valid amount" |
 
 ### 2.3 Responsive Behavior
+
 - **Mobile (< 640px)**: `w-full`. Font remains `1.25rem` (20px) to strictly prevent Android/iOS mobile browser auto-zooming.
 - **Desktop (≥ 640px)**: Integrates into multi-column forms (`col-span-1` in 2-column grid).
 
@@ -106,6 +110,7 @@ The core data visualization card displaying category spend against monthly targe
 ```
 
 ### 3.1 Visual Anatomy
+
 - **Container**:
   - Padding: `16px` (`--space-md`) on all four sides.
   - Border: `1px solid` `--color-border-subtle` (`#E2E8F0` light / `#25334D` dark).
@@ -122,15 +127,17 @@ The core data visualization card displaying category spend against monthly targe
 ### 3.2 Interactive & Dynamic Status States
 
 #### Interaction States
-| State | Light Mode | Dark Mode | Behavior |
-|:---|:---|:---|:---|
-| **Default** | Bg `#FFFFFF`, Border `#E2E8F0` | Bg `#161F30`, Border `#25334D` | Clean card elevation |
-| **Hover** | Border `#CBD5E1`, Shadow `shadow-md` | Border `#334155`, Shadow `shadow-md` | Elevation lift on pointer devices |
-| **Focus** | Outline `2px solid #2563EB`, Offset `2px` | Outline `2px solid #3B82F6`, Offset `2px` | Full card keyboard navigation |
-| **Active** | Scale `0.99`, Bg `#F8FAFC` | Scale `0.99`, Bg `#131B2A` | Tactile tap card depression |
-| **Disabled**| Opacity `0.5`, Pointer-events `none` | Opacity `0.5`, Pointer-events `none` | Archived / zero-target state |
+
+| State        | Light Mode                                | Dark Mode                                 | Behavior                          |
+| :----------- | :---------------------------------------- | :---------------------------------------- | :-------------------------------- |
+| **Default**  | Bg `#FFFFFF`, Border `#E2E8F0`            | Bg `#161F30`, Border `#25334D`            | Clean card elevation              |
+| **Hover**    | Border `#CBD5E1`, Shadow `shadow-md`      | Border `#334155`, Shadow `shadow-md`      | Elevation lift on pointer devices |
+| **Focus**    | Outline `2px solid #2563EB`, Offset `2px` | Outline `2px solid #3B82F6`, Offset `2px` | Full card keyboard navigation     |
+| **Active**   | Scale `0.99`, Bg `#F8FAFC`                | Scale `0.99`, Bg `#131B2A`                | Tactile tap card depression       |
+| **Disabled** | Opacity `0.5`, Pointer-events `none`      | Opacity `0.5`, Pointer-events `none`      | Archived / zero-target state      |
 
 #### Dynamic Budget Threshold States
+
 - **Safe State (<80% spend)**:
   - Fill: `--color-success` (`#059669` light / `#10B981` dark)
   - Badge: Emerald background with text `Safe (65%)`
@@ -146,6 +153,7 @@ The core data visualization card displaying category spend against monthly targe
   - Subtext: `Exceeded by R 250.00`
 
 ### 3.3 Responsive Behavior
+
 - **Mobile (< 640px)**: Single column stack (`grid grid-cols-1 gap-3`). Full card tap triggers category transaction drill-down.
 - **Tablet (640px – 1024px)**: 2-column grid (`grid grid-cols-2 gap-4`).
 - **Desktop (≥ 1024px)**: 3-column grid (`grid grid-cols-3 gap-5`).

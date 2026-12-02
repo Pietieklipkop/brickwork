@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test.describe('Core Application Workflows & Performance (AC-01 - AC-12)', () => {
-	test('primary landing pages load within performance target (< 2000ms) (AC-12)', async ({ page }) => {
+	test('primary landing pages load within performance target (< 2000ms) (AC-12)', async ({
+		page
+	}) => {
 		// Warm up initial connection to exclude local worker cold-start compilation
 		await page.goto('/login');
 

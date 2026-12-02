@@ -11,7 +11,9 @@
 	}
 </script>
 
-<div class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col antialiased">
+<div
+	class="flex min-h-screen flex-col bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100"
+>
 	<TopBar
 		userName={data.user.name}
 		companies={data.companies}
@@ -19,7 +21,7 @@
 		onCompanySelect={handleCompanySelect}
 	/>
 
-	<main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 pb-28">
+	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-28">
 		{@render children()}
 	</main>
 

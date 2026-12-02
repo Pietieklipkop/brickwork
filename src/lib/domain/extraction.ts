@@ -114,7 +114,7 @@ const VENDOR_CATEGORY_KEYWORDS: Record<string, string[]> = {
 		'mug & bean',
 		'mugg & bean',
 		'doppio zero',
-		'col\'cacchio',
+		"col'cacchio",
 		'primi'
 	],
 	'office|supplies|hardware|stationery': [
@@ -286,7 +286,11 @@ export function suggestPaymentAccount(
 					const cleanAccDigits = acc.cardNumber.replace(/\D/g, '');
 					if (cleanAccDigits.length >= 4) {
 						const accLast4 = cleanAccDigits.slice(-4);
-						if (accLast4 === last4 || cleanAccDigits.includes(cleanDigits) || cleanDigits.includes(cleanAccDigits)) {
+						if (
+							accLast4 === last4 ||
+							cleanAccDigits.includes(cleanDigits) ||
+							cleanDigits.includes(cleanAccDigits)
+						) {
 							return acc.id;
 						}
 					} else if (cleanAccDigits === cleanDigits || cleanDigits.endsWith(cleanAccDigits)) {
@@ -306,7 +310,10 @@ export function suggestPaymentAccount(
 				(accName.includes('credit') && paymentText.includes('credit')) ||
 				(accName.includes('debit') && paymentText.includes('debit')) ||
 				(accName.includes('visa') && paymentText.includes('visa')) ||
-				(accName.includes('mastercard') && (paymentText.includes('mastercard') || paymentText.includes('master card') || paymentText.includes('mc'))) ||
+				(accName.includes('mastercard') &&
+					(paymentText.includes('mastercard') ||
+						paymentText.includes('master card') ||
+						paymentText.includes('mc'))) ||
 				(accName.includes('fnb') && paymentText.includes('fnb')) ||
 				(accName.includes('capitec') && paymentText.includes('capitec')) ||
 				(accName.includes('standard') && paymentText.includes('standard')) ||
@@ -328,7 +335,10 @@ export function parseMarkdownReceiptFallback(text: string): Record<string, any> 
 	const result: Record<string, any> = {};
 
 	for (const rawLine of text.split('\n')) {
-		const cleanLine = rawLine.replace(/[\*#_`]/g, ' ').replace(/\s+/g, ' ').trim();
+		const cleanLine = rawLine
+			.replace(/[\*#_`]/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim();
 		if (!cleanLine) continue;
 
 		// Vendor Name
@@ -342,7 +352,9 @@ export function parseMarkdownReceiptFallback(text: string): Record<string, any> 
 		if (amountMatch && !result.amount) result.amount = amountMatch[1].trim();
 
 		// Transaction Date
-		const dateMatch = cleanLine.match(/^(?:transaction\s*date|date|receipt\s*date)\s*[:\-]\s*(.+)$/i);
+		const dateMatch = cleanLine.match(
+			/^(?:transaction\s*date|date|receipt\s*date)\s*[:\-]\s*(.+)$/i
+		);
 		if (dateMatch && !result.transaction_date) result.transaction_date = dateMatch[1].trim();
 
 		// Suggested Category
@@ -350,7 +362,9 @@ export function parseMarkdownReceiptFallback(text: string): Record<string, any> 
 		if (catMatch && !result.suggested_category) result.suggested_category = catMatch[1].trim();
 
 		// Payment Method
-		const payMatch = cleanLine.match(/^(?:payment\s*method|payment\s*type|tender)\s*[:\-]\s*(.+)$/i);
+		const payMatch = cleanLine.match(
+			/^(?:payment\s*method|payment\s*type|tender)\s*[:\-]\s*(.+)$/i
+		);
 		if (payMatch && !result.payment_method) result.payment_method = payMatch[1].trim();
 
 		// Card Number / Digits
@@ -391,7 +405,7 @@ export function sanitizeExtractedReceipt(
 	}
 
 	// If parsed object has empty vendor or amount, but raw was string, try fallback enhancement
-	if (typeof raw === 'string' && (!parsed.vendor_name && !parsed.vendor && !parsed.merchant)) {
+	if (typeof raw === 'string' && !parsed.vendor_name && !parsed.vendor && !parsed.merchant) {
 		const fallback = parseMarkdownReceiptFallback(raw);
 		parsed = { ...fallback, ...parsed };
 	}
@@ -425,7 +439,11 @@ export function sanitizeExtractedReceipt(
 		// 1. Exact or substring match
 		let directMatch = categories.find((c) => {
 			const catName = c.name.toLowerCase();
-			return catName === cleanModelCat || catName.includes(cleanModelCat) || cleanModelCat.includes(catName);
+			return (
+				catName === cleanModelCat ||
+				catName.includes(cleanModelCat) ||
+				cleanModelCat.includes(catName)
+			);
 		});
 
 		// 2. Token overlap match (e.g. "General Groceries" matching "Groceries & Food")
@@ -451,19 +469,29 @@ export function sanitizeExtractedReceipt(
 	}
 
 	// Extract card digits and payment method
-	let rawCardDigits = parsed.card_digits || parsed.card_number || parsed.last_4 || parsed.card || null;
+	let rawCardDigits =
+		parsed.card_digits || parsed.card_number || parsed.last_4 || parsed.card || null;
 	if (!rawCardDigits && typeof raw === 'string') {
 		// Look for common slip patterns: "Card Number: 9710084035851357" or "**** 5851"
-		const slipCardMatch = raw.match(/(?:card\s*(?:number|no|#)?|card\s*digits)[\s:]*([0-9*X\s]{4,20})/i);
+		const slipCardMatch = raw.match(
+			/(?:card\s*(?:number|no|#)?|card\s*digits)[\s:]*([0-9*X\s]{4,20})/i
+		);
 		if (slipCardMatch) {
 			rawCardDigits = slipCardMatch[1].trim();
 		}
 	}
 
 	const detectedCardDigits = rawCardDigits ? String(rawCardDigits).trim() : null;
-	const paymentMethod = parsed.payment_method || parsed.payment_type ? String(parsed.payment_method || parsed.payment_type).trim() : null;
+	const paymentMethod =
+		parsed.payment_method || parsed.payment_type
+			? String(parsed.payment_method || parsed.payment_type).trim()
+			: null;
 
-	const suggestedAccountId = suggestPaymentAccount(detectedCardDigits, paymentMethod, paymentAccounts);
+	const suggestedAccountId = suggestPaymentAccount(
+		detectedCardDigits,
+		paymentMethod,
+		paymentAccounts
+	);
 
 	// Compute confidence based on presence of essential fields
 	let confidence = 0.5;

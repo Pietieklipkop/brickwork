@@ -14,7 +14,11 @@ import { seedBusinessCompany } from '$lib/server/db/seed';
 import { deleteReceiptsFromR2 } from '$lib/server/storage';
 import { eq, and, asc, desc, sql } from 'drizzle-orm';
 
-async function checkCanManageCategories(db: ReturnType<typeof getDb>, companyId: string, userId: string): Promise<boolean> {
+async function checkCanManageCategories(
+	db: ReturnType<typeof getDb>,
+	companyId: string,
+	userId: string
+): Promise<boolean> {
 	const [comp] = await db
 		.select()
 		.from(companyTable)
@@ -325,8 +329,11 @@ export const actions: Actions = {
 
 		const data = await request.formData();
 		const companyId = String(data.get('companyId') || '');
-		const email = String(data.get('email') || '').trim().toLowerCase();
-		const canManageCategories = data.get('canManageCategories') === 'on' || data.get('canManageCategories') === 'true';
+		const email = String(data.get('email') || '')
+			.trim()
+			.toLowerCase();
+		const canManageCategories =
+			data.get('canManageCategories') === 'on' || data.get('canManageCategories') === 'true';
 
 		if (!companyId || !email) {
 			return fail(400, { error: 'Company and collaborator email are required.' });
@@ -374,7 +381,12 @@ export const actions: Actions = {
 		const [existingMember] = await db
 			.select()
 			.from(companyMemberTable)
-			.where(and(eq(companyMemberTable.companyId, companyId), eq(companyMemberTable.userId, targetUser.id)))
+			.where(
+				and(
+					eq(companyMemberTable.companyId, companyId),
+					eq(companyMemberTable.userId, targetUser.id)
+				)
+			)
 			.limit(1);
 
 		if (existingMember) {
@@ -437,7 +449,8 @@ export const actions: Actions = {
 		const data = await request.formData();
 		const memberId = String(data.get('memberId') || '');
 		const companyId = String(data.get('companyId') || '');
-		const canManageCategories = data.get('canManageCategories') === 'true' || data.get('canManageCategories') === 'on';
+		const canManageCategories =
+			data.get('canManageCategories') === 'true' || data.get('canManageCategories') === 'on';
 
 		if (!memberId || !companyId) {
 			return fail(400, { error: 'Member ID and Company ID required.' });
@@ -490,7 +503,9 @@ export const actions: Actions = {
 			const db = getDb(platform.env.DB);
 			const allowed = await checkCanManageCategories(db, companyId, locals.user.id);
 			if (!allowed) {
-				return fail(403, { error: 'You do not have permission to manage categories for this company.' });
+				return fail(403, {
+					error: 'You do not have permission to manage categories for this company.'
+				});
 			}
 
 			await db.insert(categoryTable).values({
@@ -537,7 +552,9 @@ export const actions: Actions = {
 
 			const allowed = await checkCanManageCategories(db, cat.companyId, locals.user.id);
 			if (!allowed) {
-				return fail(403, { error: 'You do not have permission to manage categories for this company.' });
+				return fail(403, {
+					error: 'You do not have permission to manage categories for this company.'
+				});
 			}
 
 			await db
@@ -580,7 +597,9 @@ export const actions: Actions = {
 
 			const allowed = await checkCanManageCategories(db, cat.companyId, locals.user.id);
 			if (!allowed) {
-				return fail(403, { error: 'You do not have permission to manage categories for this company.' });
+				return fail(403, {
+					error: 'You do not have permission to manage categories for this company.'
+				});
 			}
 
 			// Check if any expenses are linked to this category
@@ -592,7 +611,8 @@ export const actions: Actions = {
 
 			if (linkedExpenses.length > 0) {
 				return fail(400, {
-					error: 'Cannot delete category that has existing expenses attached. Reassign or delete expenses first.'
+					error:
+						'Cannot delete category that has existing expenses attached. Reassign or delete expenses first.'
 				});
 			}
 
@@ -767,7 +787,8 @@ export const actions: Actions = {
 
 		if (allCards.length <= 1) {
 			return fail(400, {
-				error: 'Cannot delete the only payment card. Every company or personal profile must maintain at least one payment method.'
+				error:
+					'Cannot delete the only payment card. Every company or personal profile must maintain at least one payment method.'
 			});
 		}
 

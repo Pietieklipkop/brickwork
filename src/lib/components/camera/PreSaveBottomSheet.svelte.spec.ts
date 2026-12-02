@@ -8,9 +8,7 @@ describe('PreSaveBottomSheet.svelte (AC-16 Reimbursable Expenses)', () => {
 		{ id: 'cat-1', name: 'Meals' },
 		{ id: 'cat-2', name: 'Office Supplies' }
 	];
-	const dummyAccounts = [
-		{ id: 'acc-1', name: 'Personal Cheque', isDefault: true }
-	];
+	const dummyAccounts = [{ id: 'acc-1', name: 'Personal Cheque', isDefault: true }];
 	const dummyCompanies = [
 		{ id: 'comp-1', name: 'Acme Holdings' },
 		{ id: 'comp-2', name: 'Stark Industries' }
@@ -54,7 +52,11 @@ describe('PreSaveBottomSheet.svelte (AC-16 Reimbursable Expenses)', () => {
 		});
 
 		await expect.element(page.getByText('Reimbursable Expense')).toBeInTheDocument();
-		await expect.element(page.getByText('Claim back this personal out-of-pocket expense from a business entity.')).toBeInTheDocument();
+		await expect
+			.element(
+				page.getByText('Claim back this personal out-of-pocket expense from a business entity.')
+			)
+			.toBeInTheDocument();
 	});
 
 	it('reveals business entity dropdown when reimbursable toggle is checked', async () => {

@@ -27,13 +27,21 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 
 		// Load available categories and payment accounts for this company (with tenant authorization)
 		let availableCategories: { id: string; name: string }[] = [];
-		let availableAccounts: Array<{ id: string; name: string; cardNumber: string | null; isDefault: boolean }> = [];
+		let availableAccounts: Array<{
+			id: string;
+			name: string;
+			cardNumber: string | null;
+			isDefault: boolean;
+		}> = [];
 
 		if (platform?.env?.DB && companyId) {
 			const db = getDb(platform.env.DB);
 			const authorized = await hasCompanyAccess(db, locals.user.id, companyId);
 			if (!authorized) {
-				return json({ error: 'Forbidden: You do not have access to this company.' }, { status: 403 });
+				return json(
+					{ error: 'Forbidden: You do not have access to this company.' },
+					{ status: 403 }
+				);
 			}
 
 			const cats = await db.query.category.findMany({
@@ -93,19 +101,19 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 		// Execute Workers AI with Llama-3.2-11b Vision Instruct if binding is present
 		if (platform?.env?.AI && typeof platform.env.AI.run === 'function') {
 			try {
-				const response: any = await platform.env.AI.run(
-					'@cf/meta/llama-3.2-11b-vision-instruct',
-					{
-						prompt: dynamicPrompt,
-						image: [...imageBytes],
-						max_tokens: 512,
-						temperature: 0.1
-					}
-				);
+				const response: any = await platform.env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
+					prompt: dynamicPrompt,
+					image: [...imageBytes],
+					max_tokens: 512,
+					temperature: 0.1
+				});
 
 				rawOutput = response?.response || response;
 			} catch (aiErr) {
-				console.warn('Cloudflare Workers AI extraction error, falling back to heuristic parsing:', aiErr);
+				console.warn(
+					'Cloudflare Workers AI extraction error, falling back to heuristic parsing:',
+					aiErr
+				);
 			}
 		}
 

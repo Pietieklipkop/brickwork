@@ -10,8 +10,26 @@
  * Designed with pure pixel mathematics so algorithms are 100% testable in Node and Vitest.
  */
 
-import { dewarpQuadCanvas, isConvexQuad, type Quad, type Point, detectReceiptQuad, orderQuadPoints, smoothQuad, quadMovement } from './document-scanner';
-export { dewarpQuadCanvas, isConvexQuad, type Quad, type Point, detectReceiptQuad, orderQuadPoints, smoothQuad, quadMovement };
+import {
+	dewarpQuadCanvas,
+	isConvexQuad,
+	type Quad,
+	type Point,
+	detectReceiptQuad,
+	orderQuadPoints,
+	smoothQuad,
+	quadMovement
+} from './document-scanner';
+export {
+	dewarpQuadCanvas,
+	isConvexQuad,
+	type Quad,
+	type Point,
+	detectReceiptQuad,
+	orderQuadPoints,
+	smoothQuad,
+	quadMovement
+};
 
 export interface CropRect {
 	sx: number;
@@ -160,7 +178,7 @@ export function removeShadowsAdaptive(
 	const targetPaperLevel = 225; // Target bright clean white paper value
 
 	for (let y = 0; y < height; y++) {
-		const fy = (y / bs) - 0.5;
+		const fy = y / bs - 0.5;
 		const gy0 = Math.max(0, Math.min(gridRows - 1, Math.floor(fy)));
 		const gy1 = Math.max(0, Math.min(gridRows - 1, gy0 + 1));
 		const yFrac = Math.max(0, Math.min(1, fy - gy0));
@@ -168,7 +186,7 @@ export function removeShadowsAdaptive(
 		const rowOffset = y * width;
 
 		for (let x = 0; x < width; x++) {
-			const fx = (x / bs) - 0.5;
+			const fx = x / bs - 0.5;
 			const gx0 = Math.max(0, Math.min(gridCols - 1, Math.floor(fx)));
 			const gx1 = Math.max(0, Math.min(gridCols - 1, gx0 + 1));
 			const xFrac = Math.max(0, Math.min(1, fx - gx0));
@@ -488,17 +506,7 @@ export function cropVideoToReticle(
 
 	const ctx = canvas.getContext('2d');
 	if (ctx) {
-		ctx.drawImage(
-			video,
-			crop.sx,
-			crop.sy,
-			crop.sw,
-			crop.sh,
-			0,
-			0,
-			targetWidth,
-			targetHeight
-		);
+		ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, targetWidth, targetHeight);
 	}
 
 	return canvas;
@@ -555,7 +563,9 @@ export async function processReceiptSnapshot(
 		);
 	});
 
-	const originalFile = new File([originalBlob], `receipt_${timestamp}.webp`, { type: 'image/webp' });
+	const originalFile = new File([originalBlob], `receipt_${timestamp}.webp`, {
+		type: 'image/webp'
+	});
 	const ocrFile = new File([ocrBlob], `receipt_ocr_${timestamp}.jpg`, { type: 'image/jpeg' });
 	const previewUrl = URL.createObjectURL(originalBlob);
 
@@ -676,5 +686,5 @@ export function calculateSharpnessScore(gray: Uint8Array, width: number, height:
 
 	if (count === 0) return 0;
 	const mean = sum / count;
-	return Math.max(0, (sumSq / count) - (mean * mean));
+	return Math.max(0, sumSq / count - mean * mean);
 }

@@ -30,16 +30,16 @@ describe('Document Scanner & Homography Dewarping', () => {
 		// Scrambled square corners
 		const scrambled: Point[] = [
 			{ x: 100, y: 100 }, // BR
-			{ x: 0, y: 0 },     // TL
-			{ x: 0, y: 100 },   // BL
-			{ x: 100, y: 0 }    // TR
+			{ x: 0, y: 0 }, // TL
+			{ x: 0, y: 100 }, // BL
+			{ x: 100, y: 0 } // TR
 		];
 
 		const ordered = orderQuadPoints(scrambled);
-		expect(ordered[0]).toEqual({ x: 0, y: 0 });     // TL
-		expect(ordered[1]).toEqual({ x: 100, y: 0 });   // TR
+		expect(ordered[0]).toEqual({ x: 0, y: 0 }); // TL
+		expect(ordered[1]).toEqual({ x: 100, y: 0 }); // TR
 		expect(ordered[2]).toEqual({ x: 100, y: 100 }); // BR
-		expect(ordered[3]).toEqual({ x: 0, y: 100 });   // BL
+		expect(ordered[3]).toEqual({ x: 0, y: 100 }); // BL
 	});
 
 	it('correctly calculates quadrilateral area using the Shoelace formula', () => {
@@ -120,8 +120,7 @@ describe('Document Scanner & Homography Dewarping', () => {
 	it('samples bilinear pixel colors with smooth interpolation', () => {
 		// 2x2 image: Red, Green, Blue, White
 		const src = new Uint8ClampedArray([
-			255, 0, 0, 255,     0, 255, 0, 255,
-			0, 0, 255, 255,     255, 255, 255, 255
+			255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255
 		]);
 
 		// Sample exact top-left pixel (Red)
@@ -142,9 +141,9 @@ describe('Document Scanner & Homography Dewarping', () => {
 
 		// Fill source with red in center
 		for (let i = 0; i < src.length; i += 4) {
-			src[i] = 200;     // R
-			src[i + 1] = 50;  // G
-			src[i + 2] = 50;  // B
+			src[i] = 200; // R
+			src[i + 1] = 50; // G
+			src[i + 2] = 50; // B
 			src[i + 3] = 255; // A
 		}
 
@@ -197,7 +196,7 @@ describe('Document Scanner & Homography Dewarping', () => {
 			{ x: 90, y: 90 },
 			{ x: 10, y: 90 },
 			{ x: 50, y: 50 }, // Inside point
-			{ x: 40, y: 40 }  // Inside point
+			{ x: 40, y: 40 } // Inside point
 		];
 
 		const hull = convexHull(points);

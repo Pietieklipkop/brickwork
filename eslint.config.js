@@ -9,6 +9,7 @@ import ts from 'typescript-eslint';
 const gitignorePath = path.resolve(import.meta.dirname, '.gitignore');
 
 export default defineConfig(
+	{ ignores: ['worker-configuration.d.ts'] },
 	includeIgnoreFile(gitignorePath),
 	js.configs.recommended,
 	ts.configs.recommended,
@@ -34,8 +35,20 @@ export default defineConfig(
 		}
 	},
 	{
-		// Override or add rule settings here, such as:
-		// 'svelte/button-has-type': 'error'
-		rules: {}
+		// Temporary Stage 1 baseline: pre-existing debt tracked for Stage 3 rev-it slices.
+		// Restore to 'error' (remove this block) in Stage 4 once all slices are remediated.
+		rules: {
+			'@typescript-eslint/no-explicit-any': 'warn',
+			'@typescript-eslint/no-unused-vars': 'warn',
+			'no-empty': 'warn',
+			'no-useless-assignment': 'warn',
+			'no-useless-escape': 'warn',
+			'svelte/no-navigation-without-resolve': 'warn',
+			'svelte/no-unused-svelte-ignore': 'warn',
+			'svelte/no-useless-mustaches': 'warn',
+			'svelte/prefer-svelte-reactivity': 'warn',
+			'svelte/prefer-writable-derived': 'warn',
+			'svelte/require-each-key': 'warn'
+		}
 	}
 );

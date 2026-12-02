@@ -41,8 +41,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		pathname.startsWith('/register') ||
 		pathname.startsWith('/forgot-password') ||
 		pathname.startsWith('/reset-password') ||
-		pathname.startsWith('/api/auth') ||
-		pathname.startsWith('/demo');
+		pathname.startsWith('/api/auth');
 
 	// If unauthenticated and accessing a protected route, redirect to /login
 	if (!event.locals.user && !isPublicRoute) {

@@ -37,9 +37,7 @@
 	const isOverBudget = $derived(remainingCents < 0 || percentage > 100);
 	const clampedPercentage = $derived(Math.min(Math.max(percentage, 0), 100));
 
-	const spendArcLength = $derived(
-		targetCents > 0 ? (clampedPercentage / 100) * circumference : 0
-	);
+	const spendArcLength = $derived(targetCents > 0 ? (clampedPercentage / 100) * circumference : 0);
 	const remainingArcLength = $derived(
 		targetCents > 0 && !isOverBudget ? circumference - spendArcLength : 0
 	);
@@ -52,9 +50,7 @@
 	});
 
 	// Filter active categories with spending for category distribution pie
-	const activeCategoriesWithSpend = $derived(
-		categoryBreakdown.filter((c) => c.spentCents > 0)
-	);
+	const activeCategoriesWithSpend = $derived(categoryBreakdown.filter((c) => c.spentCents > 0));
 
 	// Calculate slice arcs for category breakdown
 	const categorySlices = $derived.by(() => {
@@ -82,23 +78,35 @@
 	});
 </script>
 
-<div class="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 shadow-sm space-y-4">
+<div
+	class="space-y-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5 dark:border-slate-800 dark:bg-slate-900"
+>
 	<!-- Chart Header with View Toggle -->
-	<div class="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-3">
+	<div
+		class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800/80"
+	>
 		<div class="flex items-center space-x-2">
-			<span class="w-2 h-2 rounded-full {isOverBudget ? 'bg-rose-500' : percentage >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}"></span>
-			<h3 class="text-sm font-bold text-slate-900 dark:text-white tracking-tight">
+			<span
+				class="h-2 w-2 rounded-full {isOverBudget
+					? 'bg-rose-500'
+					: percentage >= 80
+						? 'bg-amber-500'
+						: 'bg-emerald-500'}"
+			></span>
+			<h3 class="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
 				{activeView === 'budget' ? 'Budget Utilization' : 'Category Distribution'}
 			</h3>
 		</div>
 
 		{#if activeCategoriesWithSpend.length > 0}
-			<div class="inline-flex rounded-lg p-0.5 bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
+			<div
+				class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold dark:bg-slate-800"
+			>
 				<button
 					type="button"
 					onclick={() => (activeView = 'budget')}
-					class="px-2.5 py-1 rounded-md transition-colors {activeView === 'budget'
-						? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+					class="rounded-md px-2.5 py-1 transition-colors {activeView === 'budget'
+						? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
 						: 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}"
 				>
 					Budget Plan
@@ -106,8 +114,8 @@
 				<button
 					type="button"
 					onclick={() => (activeView = 'categories')}
-					class="px-2.5 py-1 rounded-md transition-colors {activeView === 'categories'
-						? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+					class="rounded-md px-2.5 py-1 transition-colors {activeView === 'categories'
+						? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
 						: 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}"
 				>
 					By Category
@@ -117,12 +125,12 @@
 	</div>
 
 	<!-- Main Chart Content (Side-by-side or stacked) -->
-	<div class="flex flex-col sm:flex-row items-center justify-around gap-6 py-2">
+	<div class="flex flex-col items-center justify-around gap-6 py-2 sm:flex-row">
 		<!-- SVG Donut Chart -->
-		<div class="relative w-40 h-40 shrink-0 flex items-center justify-center">
+		<div class="relative flex h-40 w-40 shrink-0 items-center justify-center">
 			<svg
 				viewBox="0 0 140 140"
-				class="w-full h-full -rotate-90 transform"
+				class="h-full w-full -rotate-90 transform"
 				aria-label="Financial summary chart"
 				role="img"
 			>
@@ -164,7 +172,7 @@
 								stroke-dasharray="{remainingArcLength} {circumference}"
 								stroke-dashoffset={-spendArcLength}
 								stroke-linecap="round"
-								class="transition-all duration-500 ease-out opacity-80"
+								class="opacity-80 transition-all duration-500 ease-out"
 							/>
 						{/if}
 					{/if}
@@ -187,93 +195,130 @@
 			</svg>
 
 			<!-- Inner Center Label & Callout -->
-			<div class="absolute inset-0 flex flex-col items-center justify-center text-center select-none pointer-events-none">
+			<div
+				class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center select-none"
+			>
 				{#if activeView === 'budget'}
-					<span class="text-2xl font-black tabular-nums {isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}">
+					<span
+						class="text-2xl font-black tabular-nums {isOverBudget
+							? 'text-rose-600 dark:text-rose-400'
+							: 'text-slate-900 dark:text-white'}"
+					>
 						{Math.round(percentage)}%
 					</span>
-					<span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+					<span
+						class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500"
+					>
 						{isOverBudget ? 'Exceeded' : 'Utilized'}
 					</span>
 				{:else}
 					<span class="text-xs font-bold text-slate-700 dark:text-slate-300">
 						{activeCategoriesWithSpend.length}
 					</span>
-					<span class="text-[10px] uppercase font-semibold text-slate-400">
-						Categories
-					</span>
+					<span class="text-[10px] font-semibold text-slate-400 uppercase"> Categories </span>
 				{/if}
 			</div>
 		</div>
 
 		<!-- High-Density Metrics Chips / Legend Panel -->
-		<div class="flex-1 w-full max-w-md">
+		<div class="w-full max-w-md flex-1">
 			{#if activeView === 'budget'}
-				<div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+				<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 					<!-- Spend Metric Chip -->
-					<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80">
+					<div
+						class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800/80 dark:bg-slate-800/60"
+					>
 						<div class="flex items-center space-x-1.5">
-							<span class="w-2 h-2 rounded-full {isOverBudget ? 'bg-rose-500' : 'bg-[#0B2240] dark:bg-blue-400'}"></span>
-							<p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+							<span
+								class="h-2 w-2 rounded-full {isOverBudget
+									? 'bg-rose-500'
+									: 'bg-[#0B2240] dark:bg-blue-400'}"
+							></span>
+							<p
+								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+							>
 								Cycle Spend
 							</p>
 						</div>
-						<p class="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+						<p
+							class="mt-1 text-base font-black text-slate-900 tabular-nums sm:text-lg dark:text-white"
+						>
 							{centsToZar(spentCents)}
 						</p>
-						<p class="text-[11px] text-slate-400 mt-0.5">
+						<p class="mt-0.5 text-[11px] text-slate-400">
 							{percentage.toFixed(0)}% of plan
 						</p>
 					</div>
 
 					<!-- Target Metric Chip -->
-					<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80">
+					<div
+						class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800/80 dark:bg-slate-800/60"
+					>
 						<div class="flex items-center space-x-1.5">
-							<span class="w-2 h-2 rounded-full bg-slate-400"></span>
-							<p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+							<span class="h-2 w-2 rounded-full bg-slate-400"></span>
+							<p
+								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+							>
 								Monthly Target
 							</p>
 						</div>
-						<p class="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+						<p
+							class="mt-1 text-base font-black text-slate-900 tabular-nums sm:text-lg dark:text-white"
+						>
 							{centsToZar(targetCents)}
 						</p>
-						<p class="text-[11px] text-slate-400 mt-0.5">
-							All categories
-						</p>
+						<p class="mt-0.5 text-[11px] text-slate-400">All categories</p>
 					</div>
 
 					<!-- Remaining Metric Chip -->
-					<div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80">
+					<div
+						class="rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800/80 dark:bg-slate-800/60"
+					>
 						<div class="flex items-center space-x-1.5">
-							<span class="w-2 h-2 rounded-full {remainingCents >= 0 ? 'bg-emerald-500' : 'bg-rose-500'}"></span>
-							<p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+							<span
+								class="h-2 w-2 rounded-full {remainingCents >= 0
+									? 'bg-emerald-500'
+									: 'bg-rose-500'}"
+							></span>
+							<p
+								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+							>
 								{remainingCents >= 0 ? 'Remaining' : 'Exceeded'}
 							</p>
 						</div>
 						<p
-							class="text-base sm:text-lg font-black mt-1 tabular-nums {remainingCents >= 0
+							class="mt-1 text-base font-black tabular-nums sm:text-lg {remainingCents >= 0
 								? 'text-emerald-600 dark:text-emerald-400'
 								: 'text-rose-600 dark:text-rose-400'}"
 						>
 							{centsToZar(Math.abs(remainingCents))}
 						</p>
-						<p class="text-[11px] text-slate-400 mt-0.5">
+						<p class="mt-0.5 text-[11px] text-slate-400">
 							{remainingCents >= 0 ? 'Available balance' : 'Over budget'}
 						</p>
 					</div>
 				</div>
 			{:else}
 				<!-- Category Distribution Breakdown List -->
-				<div class="space-y-2 max-h-48 overflow-y-auto pr-1">
+				<div class="max-h-48 space-y-2 overflow-y-auto pr-1">
 					{#each categorySlices as slice (slice.id)}
-						<div class="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-slate-50/70 dark:bg-slate-800/40">
+						<div
+							class="flex items-center justify-between rounded-lg bg-slate-50/70 px-2 py-1 text-xs dark:bg-slate-800/40"
+						>
 							<div class="flex items-center space-x-2 truncate">
-								<span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: {slice.color}"></span>
-								<span class="font-semibold text-slate-800 dark:text-slate-200 truncate">{slice.name}</span>
+								<span
+									class="h-2.5 w-2.5 shrink-0 rounded-full"
+									style="background-color: {slice.color}"
+								></span>
+								<span class="truncate font-semibold text-slate-800 dark:text-slate-200"
+									>{slice.name}</span
+								>
 							</div>
-							<div class="flex items-center space-x-2 shrink-0 tabular-nums">
+							<div class="flex shrink-0 items-center space-x-2 tabular-nums">
 								<span class="text-slate-500 dark:text-slate-400">{slice.percent.toFixed(0)}%</span>
-								<span class="font-bold text-slate-900 dark:text-white">{centsToZar(slice.spentCents)}</span>
+								<span class="font-bold text-slate-900 dark:text-white"
+									>{centsToZar(slice.spentCents)}</span
+								>
 							</div>
 						</div>
 					{/each}
