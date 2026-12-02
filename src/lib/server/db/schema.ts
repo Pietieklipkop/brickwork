@@ -147,13 +147,21 @@ export const expense = sqliteTable(
 		amountCents: integer('amount_cents').notNull(), // Integer ZAR cents (e.g. 45280 = R 452.80)
 		transactionDate: text('transaction_date').notNull(), // ISO YYYY-MM-DD in SAST
 		receiptImageKey: text('receipt_image_key'), // Cloudflare R2 Object Key (Original photo)
+		receiptSha256: text('receipt_sha256'), // SARS s29-32 integrity digest (DEC-001)
 		ocrImageKey: text('ocr_image_key'), // Cloudflare R2 Object Key (Filtered/Enhanced OCR image)
+		ocrSha256: text('ocr_sha256'), // SARS s29-32 integrity digest (DEC-001)
 		rawAiExtraction: text('raw_ai_extraction'), // JSON snapshot of Workers AI OCR output
 		notes: text('notes'),
 		isReimbursable: integer('is_reimbursable', { mode: 'boolean' }).notNull().default(false),
 		reimbursableCompanyId: text('reimbursable_company_id').references(() => company.id, {
 			onDelete: 'set null'
 		}),
+		reimbursementStatus: text('reimbursement_status').notNull().default('none'), // 'none' | 'pending' | 'approved' | 'rejected' | 'settled'
+		reimbursementReviewedBy: text('reimbursement_reviewed_by').references(() => user.id, {
+			onDelete: 'set null'
+		}),
+		reimbursementReviewedAt: integer('reimbursement_reviewed_at', { mode: 'timestamp_ms' }),
+		reimbursementNotes: text('reimbursement_notes'),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull(),
@@ -166,7 +174,12 @@ export const expense = sqliteTable(
 		index('idx_expense_company_date').on(table.companyId, table.transactionDate),
 		index('idx_expense_category_date').on(table.categoryId, table.transactionDate),
 		index('idx_expense_user_date').on(table.userId, table.transactionDate),
-		index('idx_expense_reimbursable').on(table.isReimbursable, table.reimbursableCompanyId)
+		index('idx_expense_account_id').on(table.accountId),
+		index('idx_expense_reimbursable_company').on(
+			table.reimbursableCompanyId,
+			table.reimbursementStatus
+		),
+		index('idx_expense_reviewed_by').on(table.reimbursementReviewedBy)
 	]
 );
 
@@ -190,7 +203,7 @@ export const passwordResetToken = sqliteTable(
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull()
 	},
-	(table) => [index('idx_password_reset_token_hash').on(table.tokenHash)]
+	(table) => [index('idx_password_reset_user').on(table.userId)]
 );
 
 // Relations Definitions
@@ -252,6 +265,10 @@ export const expenseRelations = relations(expense, ({ one }) => ({
 	reimbursableCompany: one(company, {
 		fields: [expense.reimbursableCompanyId],
 		references: [company.id]
+	}),
+	reviewer: one(user, {
+		fields: [expense.reimbursementReviewedBy],
+		references: [user.id]
 	})
 }));
 
@@ -300,7 +317,9 @@ export const ocrAccuracyLog = sqliteTable(
 	},
 	(table) => [
 		index('idx_ocr_accuracy_company').on(table.companyId, table.createdAt),
-		index('idx_ocr_accuracy_status').on(table.status)
+		index('idx_ocr_accuracy_status').on(table.status),
+		index('idx_ocr_accuracy_expense').on(table.expenseId),
+		index('idx_ocr_accuracy_user').on(table.userId)
 	]
 );
 
@@ -320,5 +339,43 @@ export const ocrAccuracyLogRelations = relations(ocrAccuracyLog, ({ one }) => ({
 	categoryFinal: one(category, {
 		fields: [ocrAccuracyLog.categoryFinalId],
 		references: [category.id]
+	})
+}));
+
+/**
+ * Append-Only ISMS Audit Log (ISO 27001 A.8 / A.10 — DEC-001)
+ */
+export const auditLog = sqliteTable(
+	'audit_log',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		actorUserId: text('actor_user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'restrict' }),
+		companyId: text('company_id').references(() => company.id, { onDelete: 'set null' }),
+		action: text('action').notNull(),
+		targetType: text('target_type').notNull(),
+		targetId: text('target_id').notNull(),
+		metadataJson: text('metadata_json'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+			.notNull()
+	},
+	(table) => [
+		index('idx_audit_log_company_time').on(table.companyId, table.createdAt),
+		index('idx_audit_log_actor_time').on(table.actorUserId, table.createdAt)
+	]
+);
+
+export const auditLogRelations = relations(auditLog, ({ one }) => ({
+	actor: one(user, {
+		fields: [auditLog.actorUserId],
+		references: [user.id]
+	}),
+	company: one(company, {
+		fields: [auditLog.companyId],
+		references: [company.id]
 	})
 }));

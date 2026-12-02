@@ -12,6 +12,7 @@ export const user = sqliteTable('user', {
 		.default('main_member'),
 	defaultCompanyId: text('default_company_id'),
 	monthStartDay: integer('month_start_day').notNull().default(1),
+	twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).notNull().default(false),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' })
 		.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 		.notNull(),
@@ -86,9 +87,30 @@ export const verification = sqliteTable(
 	(table) => [index('verification_identifier_idx').on(table.identifier)]
 );
 
+export const twoFactor = sqliteTable(
+	'two_factor',
+	{
+		id: text('id').primaryKey(),
+		secret: text('secret').notNull(),
+		backupCodes: text('backup_codes').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' })
+	},
+	(table) => [index('two_factor_userId_idx').on(table.userId)]
+);
+
 export const userRelations = relations(user, ({ many }) => ({
 	sessions: many(session),
-	accounts: many(account)
+	accounts: many(account),
+	twoFactors: many(twoFactor)
+}));
+
+export const twoFactorRelations = relations(twoFactor, ({ one }) => ({
+	user: one(user, {
+		fields: [twoFactor.userId],
+		references: [user.id]
+	})
 }));
 
 export const sessionRelations = relations(session, ({ one }) => ({

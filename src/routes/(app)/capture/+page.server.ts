@@ -7,7 +7,11 @@ import {
 	company as companyTable,
 	ocrAccuracyLog as ocrAccuracyLogTable
 } from '$lib/server/db/schema';
-import { uploadReceiptToR2 } from '$lib/server/storage';
+import {
+	MAX_OCR_RECEIPT_BYTES,
+	MAX_ORIGINAL_RECEIPT_BYTES,
+	uploadReceiptStreamToR2
+} from '$lib/server/storage';
 import {
 	hasCompanyAccess,
 	verifyAccountInCompany,
@@ -125,46 +129,59 @@ export const actions: Actions = {
 
 		const expenseId = crypto.randomUUID();
 		let receiptImageKey: string | null = null;
+		let receiptSha256: string | null = null;
 		let ocrImageKey: string | null = null;
+		let ocrSha256: string | null = null;
 
 		// Upload receipt image to Cloudflare R2 if present (AC-01, AC-03, AC-24)
 		if (imageFile && imageFile.size > 0) {
-			if (imageFile.size > 10 * 1024 * 1024) {
-				return fail(400, { error: 'Receipt image exceeds 10MB limit.' });
+			if (imageFile.size > MAX_ORIGINAL_RECEIPT_BYTES) {
+				return fail(400, { error: 'Receipt image exceeds 5MB limit.' });
 			}
 
 			if (platform?.env?.RECEIPTS_BUCKET) {
 				try {
-					const arrayBuffer = await imageFile.arrayBuffer();
-					receiptImageKey = await uploadReceiptToR2({
+					const uploaded = await uploadReceiptStreamToR2({
 						r2Bucket: platform.env.RECEIPTS_BUCKET,
 						companyId: activeCompanyId,
 						expenseId,
-						imageBytes: arrayBuffer,
-						mimeType: imageFile.type || 'image/webp',
+						file: imageFile,
 						variant: 'original'
 					});
+					receiptImageKey = uploaded.key;
+					receiptSha256 = uploaded.sha256;
 				} catch (err) {
 					console.error('Failed to upload receipt to R2:', err);
+					const message = err instanceof Error ? err.message : 'Failed to store receipt image.';
+					const status = message.includes('Invalid receipt image format') ? 400 : 500;
+					return fail(status, { error: message });
 				}
 			}
 		}
 
 		// Upload preprocessed/filtered OCR image to Cloudflare R2 if present (AC-24)
 		if (ocrImageFile && ocrImageFile.size > 0) {
+			if (ocrImageFile.size > MAX_OCR_RECEIPT_BYTES) {
+				return fail(400, { error: 'OCR receipt image exceeds 2MB limit.' });
+			}
+
 			if (platform?.env?.RECEIPTS_BUCKET) {
 				try {
-					const ocrArrayBuffer = await ocrImageFile.arrayBuffer();
-					ocrImageKey = await uploadReceiptToR2({
+					const uploadedOcr = await uploadReceiptStreamToR2({
 						r2Bucket: platform.env.RECEIPTS_BUCKET,
 						companyId: activeCompanyId,
 						expenseId,
-						imageBytes: ocrArrayBuffer,
-						mimeType: ocrImageFile.type || 'image/jpeg',
+						file: ocrImageFile,
 						variant: 'ocr'
 					});
+					ocrImageKey = uploadedOcr.key;
+					ocrSha256 = uploadedOcr.sha256;
 				} catch (err) {
 					console.error('Failed to upload filtered OCR receipt image to R2:', err);
+					const message =
+						err instanceof Error ? err.message : 'Failed to store filtered OCR receipt image.';
+					const status = message.includes('Invalid receipt image format') ? 400 : 500;
+					return fail(status, { error: message });
 				}
 			}
 		}
@@ -180,7 +197,9 @@ export const actions: Actions = {
 			amountCents: Math.round(amountCents),
 			transactionDate,
 			receiptImageKey,
+			receiptSha256,
 			ocrImageKey,
+			ocrSha256,
 			rawAiExtraction,
 			notes,
 			isReimbursable,
