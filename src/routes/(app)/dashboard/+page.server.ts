@@ -14,10 +14,10 @@ export const load: PageServerLoad = async ({ parent, platform, url }) => {
 	const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 	const isFiltered = Boolean(
 		fromParam &&
-			toParam &&
-			dateRegex.test(fromParam) &&
-			dateRegex.test(toParam) &&
-			fromParam <= toParam
+		toParam &&
+		dateRegex.test(fromParam) &&
+		dateRegex.test(toParam) &&
+		fromParam <= toParam
 	);
 
 	const startDay = user.monthStartDay ?? 1;

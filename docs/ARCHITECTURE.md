@@ -3,7 +3,7 @@
 **Version:** 0.1 (Draft)  
 **Date:** 16 September 2026  
 **Author:** Stefan van Dyk  
-**Status:** DRAFT  
+**Status:** DRAFT
 
 ---
 
@@ -46,6 +46,7 @@ flowchart TD
 ## 2. Runtime & Edge Topology
 
 ### 2.1 SvelteKit on Cloudflare Workers
+
 - **Adapter**: `@sveltejs/adapter-cloudflare` (`cfTarget: workers`)
 - **Compilation**: SvelteKit routes and server endpoints compile into a single ES Module entry point at `.svelte-kit/cloudflare/_worker.js`.
 - **Static Assets**: Handled by Cloudflare Workers Assets (`ASSETS` binding) for instant caching across global PoPs without hitting Worker CPU quotas.
@@ -55,41 +56,41 @@ flowchart TD
 
 ```jsonc
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "brickwork",
-  "compatibility_date": "2026-09-16",
-  "compatibility_flags": ["nodejs_als"],
-  "main": ".svelte-kit/cloudflare/_worker.js",
-  "assets": {
-    "binding": "ASSETS",
-    "directory": ".svelte-kit/cloudflare"
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "brickwork-db",
-      "database_id": "<CLOUDFLARE_D1_DATABASE_ID>"
-    }
-  ],
-  "r2_buckets": [
-    {
-      "binding": "RECEIPTS_BUCKET",
-      "bucket_name": "brickwork-receipts"
-    }
-  ],
-  "ai": {
-    "binding": "AI"
-  },
-  "send_email": [
-    {
-      "name": "EMAIL",
-      "destination_address": "noreply@brickwork.co.za"
-    }
-  ],
-  "vars": {
-    "APP_URL": "https://brickwork.pages.dev",
-    "TIMEZONE": "Africa/Johannesburg"
-  }
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "brickwork",
+	"compatibility_date": "2026-09-16",
+	"compatibility_flags": ["nodejs_als"],
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "brickwork-db",
+			"database_id": "<CLOUDFLARE_D1_DATABASE_ID>"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "RECEIPTS_BUCKET",
+			"bucket_name": "brickwork-receipts"
+		}
+	],
+	"ai": {
+		"binding": "AI"
+	},
+	"send_email": [
+		{
+			"name": "EMAIL",
+			"destination_address": "noreply@brickwork.co.za"
+		}
+	],
+	"vars": {
+		"APP_URL": "https://brickwork.pages.dev",
+		"TIMEZONE": "Africa/Johannesburg"
+	}
 }
 ```
 
@@ -98,31 +99,35 @@ flowchart TD
 ## 3. Cloudflare Workers AI Pipeline (Receipt Extraction)
 
 ### 3.1 Model Selection
+
 - **Model**: `@cf/meta/llama-3.2-11b-vision-instruct`
 - **Capabilities**: Multimodal model running directly on Cloudflare GPU workers. It accepts image binary arrays and complex instructional system prompts, yielding structured JSON without requiring external OCR services.
 
 ### 3.2 Prompt & Extraction Strategy
+
 South African till slips (Pick n Pay, Checkers, Woolworths, Spar, Engen, Total, etc.) frequently contain:
+
 - VAT registration numbers and tax breakdown tables
 - Discounts, loyalty club savings, and dual-column totals
 - Date formats in both `DD/MM/YYYY` and `YYYY-MM-DD`
 - Currency markers as `R`, `ZAR`, or bare numbers
 
 **Extraction Pipeline**:
+
 1. **Real-Time Document Detection & 4-Point Homography Perspective Dewarping (AC-25)**:
-   - *Live Viewfinder Detection*: Camera frames are downscaled onto an offscreen canvas running real-time edge and quadrilateral contour detection, smoothing the 4 paper corners across frames and projecting an animated SVG boundary overlay directly over the physical receipt.
-   - *Stability Auto-Capture*: When detected corner drift drops below the motion threshold for >500ms and Laplacian sharpness confirms no motion blur, the shutter fires automatically.
-   - *Projective Homography Dewarping*: The 4 detected corners $(P_1, P_2, P_3, P_4)$ are transformed via a 3x3 projective homography matrix (Heckbert inverse quadrilateral mapping with bilinear interpolation), geometrically straightening tilted/angled till slips into flat, upright top-down rectangular scans before filter enhancement and storage. If no clear quadrilateral boundary is identified, it seamlessly falls back to the reticle guide crop.
+   - _Live Viewfinder Detection_: Camera frames are downscaled onto an offscreen canvas running real-time edge and quadrilateral contour detection, smoothing the 4 paper corners across frames and projecting an animated SVG boundary overlay directly over the physical receipt.
+   - _Stability Auto-Capture_: When detected corner drift drops below the motion threshold for >500ms and Laplacian sharpness confirms no motion blur, the shutter fires automatically.
+   - _Projective Homography Dewarping_: The 4 detected corners $(P_1, P_2, P_3, P_4)$ are transformed via a 3x3 projective homography matrix (Heckbert inverse quadrilateral mapping with bilinear interpolation), geometrically straightening tilted/angled till slips into flat, upright top-down rectangular scans before filter enhancement and storage. If no clear quadrilateral boundary is identified, it seamlessly falls back to the reticle guide crop.
 2. **Car-Capture Ergonomics & Hardware Controls**:
-   - *Hardware Torch / Flashlight*: MediaTrackCapabilities torch constraint toggling for low-light vehicle cabin environments.
-   - *Multi-Frame Best-Shot Selection*: Rapid 3-frame burst evaluating Laplacian edge variance to automatically pick the sharpest frame and discard motion blur.
+   - _Hardware Torch / Flashlight_: MediaTrackCapabilities torch constraint toggling for low-light vehicle cabin environments.
+   - _Multi-Frame Best-Shot Selection_: Rapid 3-frame burst evaluating Laplacian edge variance to automatically pick the sharpest frame and discard motion blur.
 3. **Dual-Stream Client Preprocessing**:
    - **Record Stream**: The unadulterated, high-resolution color cropped photo is compressed as high-quality WebP (0.85) for Cloudflare R2 audit storage.
    - **OCR Stream**: The cropped frame undergoes a 4-stage Canvas 2D image processing filter pipeline (< 40ms):
-     1. *Grayscale Normalization*: Rec. 601 luma weighting ($0.299R + 0.587G + 0.114B$) stripping background color distraction.
-     2. *Adaptive Shadow Division*: Bilinearly interpolated local background luminance division that completely eliminates hand and phone cast shadows across the slip.
-     3. *Auto-Levels Histogram Contrast*: Linear stretching between the 2nd and 98th percentiles to render faint thermal printing in deep black.
-     4. *High-Frequency Unsharp Masking*: 3x3 Laplacian sharpening convolution kernel crispening dot-matrix characters and decimal points.
+     1. _Grayscale Normalization_: Rec. 601 luma weighting ($0.299R + 0.587G + 0.114B$) stripping background color distraction.
+     2. _Adaptive Shadow Division_: Bilinearly interpolated local background luminance division that completely eliminates hand and phone cast shadows across the slip.
+     3. _Auto-Levels Histogram Contrast_: Linear stretching between the 2nd and 98th percentiles to render faint thermal printing in deep black.
+     4. _High-Frequency Unsharp Masking_: 3x3 Laplacian sharpening convolution kernel crispening dot-matrix characters and decimal points.
 4. **Worker Processing & Resilient Parser**:
    - The enhanced image bytes, dynamic company categories, and registered company payment cards are processed via `@cf/meta/llama-3.2-11b-vision-instruct`.
    - The model extracts merchant, total, date, category, and payment card details (card brand and digits).
@@ -131,19 +136,21 @@ South African till slips (Pick n Pay, Checkers, Woolworths, Spar, Engen, Total, 
 5. **Structured Response**:
    ```json
    {
-     "vendor_name": "Checkers Hyper",
-     "amount": 452.80,
-     "transaction_date": "2026-09-14",
-     "suggested_category": "Groceries",
-     "suggested_account_id": "acc-fnb-1357",
-     "detected_card_digits": "1357",
-     "confidence": 0.95
+   	"vendor_name": "Checkers Hyper",
+   	"amount": 452.8,
+   	"transaction_date": "2026-09-14",
+   	"suggested_category": "Groceries",
+   	"suggested_account_id": "acc-fnb-1357",
+   	"detected_card_digits": "1357",
+   	"confidence": 0.95
    }
    ```
 6. **Latency Budget**: Total roundtrip target is <2000ms. If the AI model response degrades due to queue latency, a timeout gracefully surfaces the image to the user for manual entry on the review screen.
 
 ### 3.3 OCR Accuracy Tracking & Evaluation Architecture (AC-23)
+
 To ensure continuous visibility into AI extraction quality and model performance across real-world physical receipts:
+
 1. **Delta Comparison Engine**: When an expense is finalized in the `PreSaveBottomSheet` and saved, the platform compares the initial AI extraction payload against the user's final saved values across four core fields:
    - `vendorName`
    - `amountCents`
@@ -165,7 +172,9 @@ To ensure continuous visibility into AI extraction quality and model performance
 ## 4. Cloudflare R2 Storage Architecture
 
 ### 4.1 Bucket Layout & Dual-Stream Key Structure (AC-24)
+
 All receipt images are stored privately in `RECEIPTS_BUCKET` using dual-stream storage:
+
 - **Original Photo** (`receipt_image_key`): Natural-color cropped receipt photo for legal accounting records:
   ```text
   receipts/{company_id}/{year}/{month}/{expense_id}.webp
@@ -174,9 +183,11 @@ All receipt images are stored privately in `RECEIPTS_BUCKET` using dual-stream s
   ```text
   receipts/{company_id}/{year}/{month}/{expense_id}-ocr.jpg
   ```
-*For personal expenses, `{company_id}` is the user's personal entity ID.*
+
+_For personal expenses, `{company_id}` is the user's personal entity ID._
 
 ### 4.2 Security & Access
+
 - **Private Bucket**: The R2 bucket has public access disabled.
 - **Serving Mechanism**: An authenticated SvelteKit proxy route `/api/receipts/[...key]` verifies that the requesting user owns the company or the associated expense before streaming the object via `platform.env.RECEIPTS_BUCKET.get(key)`.
 - **Cache Headers**: Images are immutable; responses serve `Cache-Control: private, max-age=31536000, immutable`.
@@ -187,12 +198,14 @@ All receipt images are stored privately in `RECEIPTS_BUCKET` using dual-stream s
 ## 5. Authentication & Authorization (Better Auth)
 
 ### 5.1 Auth Engine
+
 - **Engine**: Better Auth configured with SQLite / D1 adapter.
 - **Storage**: Standard Better Auth tables (`user`, `session`, `account`, `verification`) maintained in Cloudflare D1 via Drizzle schemas.
 - **Password Strategy**: Argon2id password hashing implemented natively or via WebCrypto-compatible primitives.
 - **Session Model**: Secure, HTTP-Only, SameSite=Lax cookies with automatic rolling expiry.
 
 ### 5.2 Roles & Access Control
+
 - **Main Member**: The registered owner of the account. Can create/edit companies, define categories, set spend targets, modify billing cycle start dates, and manage payment accounts.
 - **Member**: Subordinate user (invited in future versions; seeded in MVP model). Can create, view, edit, and delete their assigned expenses and inspect company dashboards.
 
@@ -226,6 +239,7 @@ sequenceDiagram
 ## 7. Progressive Web Application (PWA) Implementation
 
 ### 7.1 Android Chrome Target
+
 - **Web Manifest** (`static/manifest.webmanifest`):
   - `name`: "Brickwork Expense Tracker"
   - `short_name`: "Brickwork"

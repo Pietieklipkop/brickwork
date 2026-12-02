@@ -20,8 +20,24 @@ export const load: LayoutServerLoad = async ({ locals, platform, cookies }) => {
 		// Mock fallback for testing or unconfigured local environments
 		return {
 			user: locals.user,
-			companies: [{ id: 'personal', name: 'Personal', isPersonal: true, isOwner: true, canManageCategories: true, role: 'owner' }],
-			activeCompany: { id: 'personal', name: 'Personal', isPersonal: true, isOwner: true, canManageCategories: true, role: 'owner' },
+			companies: [
+				{
+					id: 'personal',
+					name: 'Personal',
+					isPersonal: true,
+					isOwner: true,
+					canManageCategories: true,
+					role: 'owner'
+				}
+			],
+			activeCompany: {
+				id: 'personal',
+				name: 'Personal',
+				isPersonal: true,
+				isOwner: true,
+				canManageCategories: true,
+				role: 'owner'
+			},
 			categories: [],
 			paymentAccounts: []
 		};

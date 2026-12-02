@@ -38,8 +38,7 @@ export async function uploadReceiptToR2({
 	const year = now.getUTCFullYear();
 	const month = String(now.getUTCMonth() + 1).padStart(2, '0');
 
-	const extension =
-		safeMime === 'image/png' ? 'png' : safeMime === 'image/jpeg' ? 'jpg' : 'webp';
+	const extension = safeMime === 'image/png' ? 'png' : safeMime === 'image/jpeg' ? 'jpg' : 'webp';
 	const suffix = variant === 'ocr' ? '-ocr' : '';
 	const key = `receipts/${companyId}/${year}/${month}/${expenseId}${suffix}.${extension}`;
 
@@ -56,10 +55,7 @@ export async function uploadReceiptToR2({
 /**
  * Deletes a receipt image from Cloudflare R2 atomically when an expense is deleted.
  */
-export async function deleteReceiptFromR2(
-	r2Bucket: R2Bucket,
-	receiptKey: string
-): Promise<void> {
+export async function deleteReceiptFromR2(r2Bucket: R2Bucket, receiptKey: string): Promise<void> {
 	if (!receiptKey) return;
 	await r2Bucket.delete(receiptKey);
 }

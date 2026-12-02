@@ -29,7 +29,9 @@ test.describe('Accessibility Audits & WCAG 2.1 AA Compliance (AC-14)', () => {
 		expect(results.violations).toEqual([]);
 	});
 
-	test('forgot password page must have zero detectable WCAG 2.1 AA violations', async ({ page }) => {
+	test('forgot password page must have zero detectable WCAG 2.1 AA violations', async ({
+		page
+	}) => {
 		await page.goto('/forgot-password');
 
 		await expect(page.locator('h1')).toBeVisible();
@@ -40,7 +42,9 @@ test.describe('Accessibility Audits & WCAG 2.1 AA Compliance (AC-14)', () => {
 		expect(results.violations).toEqual([]);
 	});
 
-	test('touch targets should have minimum height for mobile usability (AC-13)', async ({ page }) => {
+	test('touch targets should have minimum height for mobile usability (AC-13)', async ({
+		page
+	}) => {
 		await page.goto('/login');
 
 		const submitBtn = page.locator('button[type="submit"]');

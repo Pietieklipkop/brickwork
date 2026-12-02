@@ -8,21 +8,21 @@ You are working on **Brickwork**, a mobile-first Progressive Web Application (PW
 
 Before proposing or executing any code, architecture, or design changes, you **MUST** read and cross-reference the relevant governing documents located in the [`docs/`](./docs/) directory:
 
-| Document | File Path | Scope & Authority |
-| :--- | :--- | :--- |
-| **Enterprise Architecture & Compliance** | [docs/ENTERPRISE_SYSTEM_SPECIFICATION.md](./docs/ENTERPRISE_SYSTEM_SPECIFICATION.md) | **Primary Architecture Blueprint:** Statutory compliance (POPIA, GDPR, SARS s29, ISO 27001/25010), C4 topology, Svelte 5 Runes state model, token hierarchy, Zero Trust edge security, and CI/CD quality gates. |
-| **Application Specification** | [docs/SPECIFICATION.md](./docs/SPECIFICATION.md) | **Product Scope & Acceptance Criteria:** Business rules, entity isolation, edge AI requirements, and AC-01 through AC-14. |
-| **System Architecture** | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) | **Edge Infrastructure:** Cloudflare Workers runtime, Workers AI (`@cf/meta/llama-3.2-11b-vision-instruct`), R2 bucket, and Email Send bindings. |
-| **Database Schema** | [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md) | **Persistence Engine:** Drizzle ORM entity definitions for Cloudflare D1 (SQLite), Better Auth schema, relations, index optimizations, integer ZAR cent conventions, and SAST cycle calculation algorithm. |
-| **Design Principles** | [docs/DESIGN_PRINCIPLES.md](./docs/DESIGN_PRINCIPLES.md) | **Core UX Pillars:** Point-of-Purchase Velocity, Unambiguous Glanceability, Respectful Control, WCAG 2.1 AA accessibility commitment, and visual hierarchy. |
-| **Design Tokens** | [docs/DESIGN_TOKENS.md](./docs/DESIGN_TOKENS.md) | **Visual System Tokens:** Light/dark semantic color palette, tabular numeral typography scales, and 8pt/4pt mobile spacing scale. |
-| **Component Specifications** | [docs/COMPONENT_SPECS.md](./docs/COMPONENT_SPECS.md) | **Component Contracts:** Detailed anatomy, interactive states, and responsive specifications for `PrimaryActionButton`, `CurrencyInputField`, and `CategoryBudgetCard`. |
-| **Layout & Elevation** | [docs/LAYOUT_AND_ELEVATION.md](./docs/LAYOUT_AND_ELEVATION.md) | **Spatial Hierarchy:** Responsive viewport grids (Mobile, Tablet, Desktop) and 4-tier elevation shadow tokens. |
-| **UI/UX Specification** | [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md) | **Screen Flows & Ergonomics:** Thumb-zone layout, DaisyUI theme, receipt viewfinder, pre-save review bottom sheet, and dashboard progress bars. |
-| **API & Workflows** | [docs/API_AND_WORKFLOWS.md](./docs/API_AND_WORKFLOWS.md) | **Network & Endpoints:** SvelteKit form actions, REST endpoints, receipt image extraction, and R2 streaming pipelines. |
-| **Test Plan** | [docs/TEST_PLAN.md](./docs/TEST_PLAN.md) | **Quality Assurance:** Vitest unit test suites for cycle math & financial calculations, and Playwright end-to-end test suites mapped directly to AC-01 through AC-14. |
-| **Component Template** | [docs/templates/COMPONENT_DOC_TEMPLATE.md](./docs/templates/COMPONENT_DOC_TEMPLATE.md) | **Documentation Blueprint:** Required template for documenting any newly introduced UI component. |
-| **Release & Deployment Guidelines** | [docs/RELEASE_GUIDELINES.md](./docs/RELEASE_GUIDELINES.md) | **DevOps & Release Policy:** Mandatory spec-first workflow, branch naming (`feat/vX.Y-...`), quality gates, explicit user deployment approval gate, Cloudflare deploy protocol, and release changelog. |
+| Document                                 | File Path                                                                              | Scope & Authority                                                                                                                                                                                               |
+| :--------------------------------------- | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Enterprise Architecture & Compliance** | [docs/ENTERPRISE_SYSTEM_SPECIFICATION.md](./docs/ENTERPRISE_SYSTEM_SPECIFICATION.md)   | **Primary Architecture Blueprint:** Statutory compliance (POPIA, GDPR, SARS s29, ISO 27001/25010), C4 topology, Svelte 5 Runes state model, token hierarchy, Zero Trust edge security, and CI/CD quality gates. |
+| **Application Specification**            | [docs/SPECIFICATION.md](./docs/SPECIFICATION.md)                                       | **Product Scope & Acceptance Criteria:** Business rules, entity isolation, edge AI requirements, and AC-01 through AC-14.                                                                                       |
+| **System Architecture**                  | [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)                                         | **Edge Infrastructure:** Cloudflare Workers runtime, Workers AI (`@cf/meta/llama-3.2-11b-vision-instruct`), R2 bucket, and Email Send bindings.                                                                 |
+| **Database Schema**                      | [docs/DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md)                                   | **Persistence Engine:** Drizzle ORM entity definitions for Cloudflare D1 (SQLite), Better Auth schema, relations, index optimizations, integer ZAR cent conventions, and SAST cycle calculation algorithm.      |
+| **Design Principles**                    | [docs/DESIGN_PRINCIPLES.md](./docs/DESIGN_PRINCIPLES.md)                               | **Core UX Pillars:** Point-of-Purchase Velocity, Unambiguous Glanceability, Respectful Control, WCAG 2.1 AA accessibility commitment, and visual hierarchy.                                                     |
+| **Design Tokens**                        | [docs/DESIGN_TOKENS.md](./docs/DESIGN_TOKENS.md)                                       | **Visual System Tokens:** Light/dark semantic color palette, tabular numeral typography scales, and 8pt/4pt mobile spacing scale.                                                                               |
+| **Component Specifications**             | [docs/COMPONENT_SPECS.md](./docs/COMPONENT_SPECS.md)                                   | **Component Contracts:** Detailed anatomy, interactive states, and responsive specifications for `PrimaryActionButton`, `CurrencyInputField`, and `CategoryBudgetCard`.                                         |
+| **Layout & Elevation**                   | [docs/LAYOUT_AND_ELEVATION.md](./docs/LAYOUT_AND_ELEVATION.md)                         | **Spatial Hierarchy:** Responsive viewport grids (Mobile, Tablet, Desktop) and 4-tier elevation shadow tokens.                                                                                                  |
+| **UI/UX Specification**                  | [docs/UI_UX_SPEC.md](./docs/UI_UX_SPEC.md)                                             | **Screen Flows & Ergonomics:** Thumb-zone layout, DaisyUI theme, receipt viewfinder, pre-save review bottom sheet, and dashboard progress bars.                                                                 |
+| **API & Workflows**                      | [docs/API_AND_WORKFLOWS.md](./docs/API_AND_WORKFLOWS.md)                               | **Network & Endpoints:** SvelteKit form actions, REST endpoints, receipt image extraction, and R2 streaming pipelines.                                                                                          |
+| **Test Plan**                            | [docs/TEST_PLAN.md](./docs/TEST_PLAN.md)                                               | **Quality Assurance:** Vitest unit test suites for cycle math & financial calculations, and Playwright end-to-end test suites mapped directly to AC-01 through AC-14.                                           |
+| **Component Template**                   | [docs/templates/COMPONENT_DOC_TEMPLATE.md](./docs/templates/COMPONENT_DOC_TEMPLATE.md) | **Documentation Blueprint:** Required template for documenting any newly introduced UI component.                                                                                                               |
+| **Release & Deployment Guidelines**      | [docs/RELEASE_GUIDELINES.md](./docs/RELEASE_GUIDELINES.md)                             | **DevOps & Release Policy:** Mandatory spec-first workflow, branch naming (`feat/vX.Y-...`), quality gates, explicit user deployment approval gate, Cloudflare deploy protocol, and release changelog.          |
 
 ---
 
@@ -88,16 +88,16 @@ When building or modifying any part of Brickwork, the following engineering rule
 Every release of a new feature, improvement, or bug fix must strictly adhere to [`docs/RELEASE_GUIDELINES.md`](./docs/RELEASE_GUIDELINES.md):
 
 1. **Specification First:** Update all relevant documentation files in `docs/` before writing code. Obtain explicit user confirmation.
-2. **Branch Creation:** Create an isolated branch named `feat/v<Version>-<feature-slug>` or `fix/v<Version>-<issue-slug>` (e.g. `feat/v1.1-recurring-expenses`). Never push release feature work directly to `main`.
-3. **Quality Gate Verification:** Run and pass all verification checks prior to signaling completion:
+2. **Branch Creation:** Create an isolated branch named `feat/v<Version>-<feature-slug>`, `fix/v<Version>-<issue-slug>`, `chore/v<Version>-<slug>`, or `docs/v<Version>-<slug>`. Never push directly to protected `main`.
+3. **Quality Gate Verification:** Run and pass all local verification checks prior to opening a PR:
    - `pnpm check`
+   - `pnpm lint`
+   - `pnpm db:migrate:local`
    - `pnpm test:unit --run`
-   - `npx playwright test`
+   - `pnpm test:e2e`
    - `pnpm build`
-4. **User Deployment Request Gate (Strict Hold):** Report readiness and **await the user's explicit command** to deploy. Do NOT deploy without user authorization.
-5. **Commit & Push Branch:** When deployment is requested:
-   - Commit with a descriptive conventional commit message indicating the release version.
-   - Push the feature branch to GitHub (`git push -u origin <branch-name>`).
-6. **Cloudflare Deployment:** Deploy the build to Cloudflare Workers (`npx wrangler deploy`) and verify the live endpoint (`https://brickwork.stefanvandyk3.workers.dev`).
-7. **Manual Merge Authority:** The user merges the branch into `main` manually on GitHub. The agent must never merge into `main` during feature release cycles.
+4. **Pull Request & CI Gate:** Commit with a conventional commit message, push the branch, and open a PR to `main` using [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md). All GitHub Actions CI checks (`lint-and-typecheck`, `db-migration-smoke`, `unit-tests`, `build-and-e2e`) must pass.
+5. **Manual Merge Authority:** The user reviews and manually merges the PR into `main` on GitHub. The agent must never merge into `main` during feature release cycles.
+6. **User Deployment Request Gate (Strict Hold):** Production deployments happen **from `main` after PR merge** and **only** after the user's explicit command to deploy. Do NOT run `wrangler deploy` without user authorization.
+7. **Cloudflare Deployment (From `main`):** When authorized by the user, check out `main`, pull latest, build, and deploy to Cloudflare Workers (`pnpm exec wrangler deploy`), then verify `https://brickwork.stefanvandyk3.workers.dev`.
 8. **Release Log:** Update the Release Log in [`docs/RELEASE_GUIDELINES.md`](./docs/RELEASE_GUIDELINES.md) with the version, commit hash, date, and description.

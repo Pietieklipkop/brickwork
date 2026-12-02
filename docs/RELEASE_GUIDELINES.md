@@ -16,10 +16,10 @@ This document defines the mandatory engineering and DevOps policy for releasing 
 
 1. **Specification Before Code (Spec-First):** No feature or fix may be coded without first formalizing or updating specifications in the `docs/` directory and obtaining user alignment.
 2. **Branch Isolation:** Direct development commits to the `main` branch are strictly prohibited for feature releases. All work must occur on a release-prefixed branch (e.g., `feat/v1.1-...`).
-3. **Quality Gate Verification:** No branch may be deployed until all static analysis, type checks, unit tests, end-to-end tests, and build steps pass with 0 errors.
-4. **Explicit User Deployment Request Gate:** The agent must **never** trigger a production deployment automatically. Deployment to Cloudflare occurs **only** after the user explicitly commands it.
-5. **Feature Branch Push Before Deploy:** When deployment is requested, all changes must be committed with a conventional commit message and pushed to the remote GitHub feature branch before Cloudflare deployment.
-6. **User Manual Merge Authority:** The user retains sole authority to merge the remote feature branch into `main` via GitHub. The agent must never force-push or merge into `main` during feature release cycles.
+3. **Quality Gate Verification:** No PR may be merged until all static analysis, lint, D1 migration, type checks, unit tests, end-to-end tests, and build steps pass with 0 errors.
+4. **Pull Request & Protected `main` Governance:** All changes land via Pull Request using `.github/PULL_REQUEST_TEMPLATE.md` with all GitHub Actions CI checks (`lint-and-typecheck`, `db-migration-smoke`, `unit-tests`, `build-and-e2e`) passing.
+5. **User Manual Merge Authority:** The user retains sole authority to merge the remote feature branch into `main` via GitHub. The agent must never force-push or merge into `main`.
+6. **Explicit User Deployment Request Gate (From `main`):** The agent must **never** trigger a production deployment automatically. Production deployment to Cloudflare occurs **from `main` after PR merge** and **only** after the user explicitly commands it.
 7. **Continuous Release Log Maintenance:** Every release (starting from initial Release v1.0) must be recorded in the [Release Log & Changelog](#6-release-log--changelog) in this document.
 
 ---
@@ -38,15 +38,15 @@ The release process follows seven sequential, interdependent phases:
 │  [ Phase 2: Branch Creation ] ─► Create isolated git branch: feat/vX.Y-<name>          │
 │               │                                                                        │
 │  [ Phase 3: Development & ] ───► Code in Svelte 5 / Run quality gates:                 │
-│         Quality Gates            pnpm check + pnpm test:unit + e2e + pnpm build        │
+│         Quality Gates            pnpm check + pnpm lint + db:migrate + tests + build   │
 │               │                                                                        │
-│  [ Phase 4: User Approval ] ───► Notify user work is complete; AWAIT DEPLOY REQUEST    │
+│  [ Phase 4: PR & CI Gate ] ────► Open PR with template; CI checks pass                 │
 │               │                                                                        │
-│  [ Phase 5: Commit & Push ] ───► Conventional commit + git push origin <feature-branch>│
+│  [ Phase 5: Manual Merge ] ────► User reviews & manually merges PR into main on GH     │
 │               │                                                                        │
-│  [ Phase 6: Edge Deploy ] ─────► npx wrangler deploy to Cloudflare Workers edge        │
+│  [ Phase 6: User Approval ] ───► AWAIT EXPLICIT DEPLOY REQUEST from user               │
 │               │                                                                        │
-│  [ Phase 7: Manual Merge ] ────► User reviews & manually merges branch into main on GH │
+│  [ Phase 7: Edge Deploy ] ─────► pnpm exec wrangler deploy from main                   │
 │                                                                                        │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -56,6 +56,7 @@ The release process follows seven sequential, interdependent phases:
 ### Phase 1: Specification & Documentation First
 
 When a new feature, improvement, or bug fix is requested:
+
 1. **Analyze and Cross-Reference:** Compare the request against existing specifications in `docs/`:
    - [SPECIFICATION.md](./SPECIFICATION.md) (User stories, business logic, acceptance criteria)
    - [ARCHITECTURE.md](./ARCHITECTURE.md) (Edge bindings, runtime, infrastructure)
@@ -73,6 +74,7 @@ When a new feature, improvement, or bug fix is requested:
 ### Phase 2: Feature Branch Creation
 
 Once specifications are confirmed:
+
 1. Ensure the local workspace is based on latest `origin/main`:
    ```bash
    git checkout main
@@ -89,12 +91,12 @@ Once specifications are confirmed:
 
 #### Branch Naming Standard
 
-| Type | Pattern | Example |
-| :--- | :--- | :--- |
-| **Feature** | `feat/v<Major>.<Minor>-<kebab-case-description>` | `feat/v1.1-recurring-expenses` |
-| **Bug Fix** | `fix/v<Major>.<Minor>-<kebab-case-description>` | `fix/v1.1-tax-rate-rounding` |
-| **Refactor** | `refactor/v<Major>.<Minor>-<kebab-case-description>` | `refactor/v1.1-ocr-pipeline-stream` |
-| **Documentation** | `docs/v<Major>.<Minor>-<kebab-case-description>` | `docs/v1.1-api-reference-update` |
+| Type              | Pattern                                              | Example                             |
+| :---------------- | :--------------------------------------------------- | :---------------------------------- |
+| **Feature**       | `feat/v<Major>.<Minor>-<kebab-case-description>`     | `feat/v1.1-recurring-expenses`      |
+| **Bug Fix**       | `fix/v<Major>.<Minor>-<kebab-case-description>`      | `fix/v1.1-tax-rate-rounding`        |
+| **Refactor**      | `refactor/v<Major>.<Minor>-<kebab-case-description>` | `refactor/v1.1-ocr-pipeline-stream` |
+| **Documentation** | `docs/v<Major>.<Minor>-<kebab-case-description>`     | `docs/v1.1-api-reference-update`    |
 
 ---
 
@@ -102,7 +104,7 @@ Once specifications are confirmed:
 
 During development, all changes must strictly adhere to the updated specifications and architectural non-negotiables (Svelte 5 Runes, Integer ZAR Cents, SAST timezone, private R2 assets).
 
-Before signaling completion, the code must satisfy all 4 mandatory quality gates:
+Before signaling completion, the code must satisfy all 5 mandatory quality gates:
 
 ```bash
 # 1. Static Type Checking & Svelte Verification
@@ -112,9 +114,13 @@ pnpm check
 pnpm test:unit --run
 
 # 3. Playwright End-to-End Test Suite (Headless)
-npx playwright test
+pnpm test:e2e
 
-# 4. Production Cloudflare Workers Bundle Build
+# 4. Lint & Local D1 Migration Smoke
+pnpm lint
+pnpm db:migrate:local
+
+# 5. Production Cloudflare Workers Bundle Build
 pnpm build
 ```
 
@@ -123,51 +129,42 @@ pnpm build
 
 ---
 
-### Phase 4: User Deployment Request Gate (Strict Hold)
+### Phase 4: Pull Request, CI Gate & Manual Merge into Main
 
-Once quality gates pass:
-1. The agent reports implementation completion and test results to the user.
-2. **Strict Gate:** The agent **MUST STOP** and await the user's explicit instruction to deploy (e.g., *"Deploy to Cloudflare"*, *"Push and deploy release v1.1"*).
-3. The agent must **NOT** push to remote or deploy without this explicit authorization.
+1. Commit changes using Conventional Commits, push the feature branch to GitHub, and open a Pull Request against `main` using `.github/PULL_REQUEST_TEMPLATE.md`.
+2. Confirm all GitHub Actions CI checks (`lint-and-typecheck`, `db-migration-smoke`, `unit-tests`, `build-and-e2e`) pass.
+3. The user visits GitHub (`https://github.com/Pietieklipkop/brickwork`) to review and manually merge the PR into `main`.
 
 ---
 
-### Phase 5: Commit & Remote Branch Push
+### Phase 5: User Deployment Request Gate (Strict Hold)
+
+Once the PR is merged into `main`:
+
+1. **Strict Gate:** The agent **MUST STOP** and await the user's explicit instruction to deploy (e.g., _"Deploy to Cloudflare"_, _"Deploy release v2.0"_).
+2. The agent must **NOT** deploy without this explicit authorization.
+
+---
+
+### Phase 6: Cloudflare Edge Deployment (From `main`)
 
 Upon receiving the user's deployment request:
-1. Stage all relevant code and documentation changes:
-   ```bash
-   git add docs/ src/
-   ```
-2. Commit the changes using the Conventional Commits format with release version context:
-   ```bash
-   git commit -m "feat(scope): concise description of changes [v1.1]"
-   ```
-3. Push the feature branch to GitHub:
-   ```bash
-   git push -u origin feat/v1.1-<feature-slug>
-   ```
 
----
-
-### Phase 6: Cloudflare Edge Deployment
-
-Immediately after the feature branch is pushed to GitHub:
-1. Run production deployment via Wrangler:
+1. Check out `main` and pull latest (`git checkout main && git pull origin main`).
+2. Run production deployment via Wrangler:
    ```bash
-   npx wrangler deploy
+   pnpm exec wrangler deploy
    ```
-2. Confirm the Cloudflare Workers edge deployment finishes successfully.
-3. Validate edge endpoints and service health at:  
+3. Confirm the Cloudflare Workers edge deployment finishes successfully.
+4. Validate edge endpoints and service health at:  
    `https://brickwork.stefanvandyk3.workers.dev`
-4. Report the live deployment confirmation, feature branch link, and verification summary to the user.
+5. Report the live deployment confirmation and verification summary to the user.
 
 ---
 
-### Phase 7: Manual User Merge into Main
+### Phase 7: Release Log Update
 
-1. The user visits GitHub (`https://github.com/Pietieklipkop/brickwork`) to inspect the newly pushed branch and create a Pull Request or perform a manual merge into `main`.
-2. The agent updates the [Release Log & Changelog](#6-release-log--changelog) to reflect the completed deployment status.
+1. Update the [Release Log & Changelog](#6-release-log--changelog) to reflect the completed deployment status.
 
 ---
 
@@ -175,15 +172,15 @@ Immediately after the feature branch is pushed to GitHub:
 
 Deployments target the following production configuration:
 
-| Resource | Value / Identifier | Notes |
-| :--- | :--- | :--- |
-| **Worker Service** | `brickwork` | SvelteKit Cloudflare Workers runtime |
-| **Cloudflare Account** | `bdd114ffa4f8ffaaf8b1c9bb4ee1bc85` | Primary tenant account |
-| **Production URL** | `https://brickwork.stefanvandyk3.workers.dev` | Edge CDN endpoint |
-| **D1 Database Binding** | `DB` (`brickwork-db`) | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54` |
-| **R2 Bucket Binding** | `RECEIPTS_BUCKET` (`brickwork-receipts`) | Private asset store with 5-year SARS retention |
-| **Workers AI Binding** | `AI` (`@cf/meta/llama-3.2-11b-vision-instruct`) | Vision OCR extraction model |
-| **Compatibility Date** | `2024-09-23` | Node.js compatibility enabled |
+| Resource                | Value / Identifier                              | Notes                                          |
+| :---------------------- | :---------------------------------------------- | :--------------------------------------------- |
+| **Worker Service**      | `brickwork`                                     | SvelteKit Cloudflare Workers runtime           |
+| **Cloudflare Account**  | `bdd114ffa4f8ffaaf8b1c9bb4ee1bc85`              | Primary tenant account                         |
+| **Production URL**      | `https://brickwork.stefanvandyk3.workers.dev`   | Edge CDN endpoint                              |
+| **D1 Database Binding** | `DB` (`brickwork-db`)                           | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54`   |
+| **R2 Bucket Binding**   | `RECEIPTS_BUCKET` (`brickwork-receipts`)        | Private asset store with 5-year SARS retention |
+| **Workers AI Binding**  | `AI` (`@cf/meta/llama-3.2-11b-vision-instruct`) | Vision OCR extraction model                    |
+| **Compatibility Date**  | `2026-09-16`                                    | `nodejs_als` compatibility flag enabled        |
 
 ---
 
@@ -192,6 +189,7 @@ Deployments target the following production configuration:
 Before and after every release, verify each item:
 
 ### Pre-Flight Checklist (Lead Developer Responsibility)
+
 - [x] Requirements aligned and specifications updated in `docs/`.
 - [x] Release branch created and checked out (`feat/v1.4-multiple-payment-cards-per-entity`).
 - [x] Code implemented using Svelte 5 runes and integer ZAR cents math.
@@ -202,6 +200,7 @@ Before and after every release, verify each item:
 - [x] Awaiting explicit user deploy request (Holding at Phase 4 Gate).
 
 ### Post-Flight Checklist (DevOps & User Responsibility)
+
 - [x] Changes committed with descriptive conventional commit.
 - [x] Feature branch pushed to GitHub `origin <branch-name>`.
 - [x] `npx wrangler deploy` executed successfully.
@@ -214,6 +213,7 @@ Before and after every release, verify each item:
 ## 5. Rollback & Disaster Recovery Protocol
 
 In the event that an edge deployment exhibits critical regressions:
+
 1. **Instant Cloudflare Rollback:** Use Wrangler to immediately rollback to the previous active deployment:
    ```bash
    npx wrangler rollback
@@ -233,20 +233,21 @@ This log is the permanent record of all production releases for the Brickwork pl
 
 ### Release Summary Table
 
-| Version | Release Date | Branch / Commit | Status | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| **v1.0.0** | 2026-09-16 | `main` ([`eb0dffd`](https://github.com/Pietieklipkop/brickwork/commit/eb0dffd)) | **Released** | Initial production release: Full Edge PWA (AC-01 - AC-14), D1 SQLite ORM, R2 receipts, Workers AI OCR, Svelte 5 Runes. |
-| **v1.1.0** | 2026-09-17 | [`182be1c`](https://github.com/Pietieklipkop/brickwork/commit/182be1c) (`fix/v1.1-anonymize-registration-placeholders`) | **Deployed (Pending Merge)** | Fix: Anonymize registration form placeholders (John Doe, john.doe@example.com). |
-| **v1.2.0** | 2026-09-17 | [`7f7090e`](https://github.com/Pietieklipkop/brickwork/commit/7f7090e) (`feat/v1.2-company-members-and-reimbursements`) | **Deployed (Pending Merge)** | Feature: Company collaboration (members & granular RBAC) & Personal reimbursable expense tracking. |
-| **v1.3.0** | 2026-09-18 | [`0fc80fb`](https://github.com/Pietieklipkop/brickwork/commit/0fc80fb) (`feat/v1.3-dashboard-charts-date-filter-upload`) | **Deployed (Pending Merge)** | Feature: Dashboard date range filtering (AC-17), visual budget Donut/Pie charts (AC-18), and dedicated digital/email receipt file upload (AC-19). |
-| **v1.4.0** | 2026-09-20 | [`345c4e0`](https://github.com/Pietieklipkop/brickwork/commit/345c4e0) (`feat/v1.4-multiple-payment-cards-per-entity`) | **Deployed (Pending Merge)** | Feature: Multiple payment cards/accounts management per entity for Personal and Business profiles (AC-20). |
-| **v1.5.0** | 2026-09-21 | [`2580cc8`](https://github.com/Pietieklipkop/brickwork/commit/2580cc8) (`feat/v1.5-receipt-ocr-filters-and-auto-crop`) | **Deployed (Pending Merge)** | Feature: Receipt OCR Preprocessing, Reticle Auto-Crop, Dual-Stream Storage & AI Prompt Optimization (AC-21). |
+| Version    | Release Date | Branch / Commit                                                                                                          | Status                | Description                                                                                                                                       |
+| :--------- | :----------- | :----------------------------------------------------------------------------------------------------------------------- | :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **v1.0.0** | 2026-09-16   | `main` ([`eb0dffd`](https://github.com/Pietieklipkop/brickwork/commit/eb0dffd))                                          | **Released**          | Initial production release: Full Edge PWA (AC-01 - AC-14), D1 SQLite ORM, R2 receipts, Workers AI OCR, Svelte 5 Runes.                            |
+| **v1.1.0** | 2026-09-17   | [`182be1c`](https://github.com/Pietieklipkop/brickwork/commit/182be1c) (`fix/v1.1-anonymize-registration-placeholders`)  | **Released (Merged)** | Fix: Anonymize registration form placeholders (John Doe, john.doe@example.com).                                                                   |
+| **v1.2.0** | 2026-09-17   | [`7f7090e`](https://github.com/Pietieklipkop/brickwork/commit/7f7090e) (`feat/v1.2-company-members-and-reimbursements`)  | **Released (Merged)** | Feature: Company collaboration (members & granular RBAC) & Personal reimbursable expense tracking.                                                |
+| **v1.3.0** | 2026-09-18   | [`0fc80fb`](https://github.com/Pietieklipkop/brickwork/commit/0fc80fb) (`feat/v1.3-dashboard-charts-date-filter-upload`) | **Released (Merged)** | Feature: Dashboard date range filtering (AC-17), visual budget Donut/Pie charts (AC-18), and dedicated digital/email receipt file upload (AC-19). |
+| **v1.4.0** | 2026-09-20   | [`345c4e0`](https://github.com/Pietieklipkop/brickwork/commit/345c4e0) (`feat/v1.4-multiple-payment-cards-per-entity`)   | **Released (Merged)** | Feature: Multiple payment cards/accounts management per entity for Personal and Business profiles (AC-20).                                        |
+| **v1.5.0** | 2026-09-21   | [`2580cc8`](https://github.com/Pietieklipkop/brickwork/commit/2580cc8) (`feat/v1.5-receipt-ocr-filters-and-auto-crop`)   | **Released (Merged)** | Feature: Receipt OCR Preprocessing, Reticle Auto-Crop, Dual-Stream Storage & AI Prompt Optimization (AC-21).                                      |
 
 ---
 
 ### Detailed Release Notes
 
 #### Version 1.0.0 — 2026-09-16 (Initial Production Release)
+
 - **Deployment Status:** Live at `https://brickwork.stefanvandyk3.workers.dev`
 - **Git Commit:** `eb0dffd`
 - **Lead Engineer / Author:** Antigravity AI & Stefan van Dyk
@@ -263,6 +264,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.1.0 — 2026-09-17 (Feature & Fix Release)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `0b06d804-1d32-4a5b-a147-9af172118627`)
 - **Target Branch:** `fix/v1.1-anonymize-registration-placeholders` (Commit: `182be1c`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -273,6 +275,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.2.0 — 2026-09-17 (Feature Release: Company Collaboration & Reimbursements)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `5af4fb23-906a-42c2-9f71-f33fb7c751d0`)
 - **Target Branch:** `feat/v1.2-company-members-and-reimbursements` (Commit: `7f7090e`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -285,6 +288,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.3.0 — 2026-09-18 (Feature Release: Dashboard Charts, Date Range Filter & Receipt Upload)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `f28c061e-d84e-4410-ab6d-8484b4d09c43`)
 - **Target Branch:** `feat/v1.3-dashboard-charts-date-filter-upload` (Commit: `0fc80fb`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -296,6 +300,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.4.0 — 2026-09-20 (Feature Release: Multiple Payment Cards per Entity)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `378b8516-b171-4764-af00-d2b3a99917fb`)
 - **Target Branch:** `feat/v1.4-multiple-payment-cards-per-entity` (Commit: `345c4e0`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -308,16 +313,17 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.5.0 — 2026-09-21 (Feature Release: Receipt OCR Preprocessing & Reticle Auto-Crop)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `9fda95c5-48e7-45fd-94e5-217730c1292f`)
 - **Target Branch:** `feat/v1.5-receipt-ocr-filters-and-auto-crop` (Commit: `2580cc8`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
 - **Scope & Highlights:**
   - **Reticle-Locked Viewfinder Auto-Crop (AC-21):** Viewfinder snapshots are mapped and cropped directly to the user-visible reticle alignment frame (accounting for CSS `object-cover` geometry), removing 75% background clutter and boosting optical text resolution by 3x–4x.
   - **Client-Side Document Filter Pipeline:** Lightweight Canvas 2D image processing (< 40ms) applying:
-    1. *Grayscale Normalization*: Rec. 601 luma weighting stripping distracting background table colors.
-    2. *Adaptive Shadow Division*: Local background illumination division completely removing phone and hand cast shadows across the slip.
-    3. *Auto-Levels Contrast*: Stretches 2nd–98th percentile histogram values to `[0, 255]`, turning faint grey thermal print into deep black.
-    4. *High-Frequency Unsharp Masking*: 3x3 Laplacian sharpening convolution kernel crispening dot-matrix characters and decimal points.
+    1. _Grayscale Normalization_: Rec. 601 luma weighting stripping distracting background table colors.
+    2. _Adaptive Shadow Division_: Local background illumination division completely removing phone and hand cast shadows across the slip.
+    3. _Auto-Levels Contrast_: Stretches 2nd–98th percentile histogram values to `[0, 255]`, turning faint grey thermal print into deep black.
+    4. _High-Frequency Unsharp Masking_: 3x3 Laplacian sharpening convolution kernel crispening dot-matrix characters and decimal points.
   - **Dual-Stream Storage Architecture:** Clean natural-color cropped photos are saved to Cloudflare R2 (`RECEIPTS_BUCKET`) for legal accounting records, while high-contrast enhanced images are routed to `/api/extract` for Workers AI parsing.
   - **Dynamic Workers AI Vision Prompting:** Injects company categories dynamically into the system prompt and adds explicit South African retail till slip disambiguation rules (`TOTAL DUE` vs `15% VAT`, `CHANGE`, `CASH TENDERED`, and discounts).
   - **Quality Gates:** 100% passing Vitest unit & component tests (75 tests), Playwright E2E suites (17 tests), and Svelte type-check (0 errors, 0 warnings).
@@ -325,6 +331,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.6.0 — 2026-09-26 (Feature Release: Payment Card Detection, Torch Control & Resilient Receipt OCR)
+
 - **Deployment Status:** Ready for deployment to Cloudflare Workers
 - **Target Branch:** `feat/v1.6-card-detection-torch-and-robust-ocr`
 - **Scope & Highlights:**
@@ -341,6 +348,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.7.0 — 2026-09-28 (Feature Release: AI Receipt OCR Accuracy Tracking & Audit Metrics)
+
 - **Deployment Status:** Ready for deployment to Cloudflare Workers (awaiting user authorization)
 - **Target Branch:** `feat/v1.6-card-detection-torch-and-robust-ocr`
 - **Scope & Highlights:**
@@ -361,6 +369,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.8.0 — 2026-10-05 (Feature Release: Dual-Stream Receipt Image Storage: Original & Enhanced OCR Scans)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `49c24172-d87b-4012-9d51-49f6f9fe44b2`)
 - **Target Branch:** `feat/v1.8-save-filtered-ocr-receipt-image` (Commit: `b02141d`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -380,6 +389,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.9.0 — 2026-10-07 (Feature Release: Real-Time Document Detection, 4-Point Homography Perspective Dewarping & Auto-Capture)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `9df2bd7e-13b0-4b5d-b9a8-0802f2683d3f`)
 - **Target Branch:** `feat/v1.9-document-scanner-and-perspective-dewarp` (Commit: `e7e57c3`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -393,6 +403,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.9.1 — 2026-10-08 (Enhancement Release: Resilient Hull Detection, Sweeping Laser HUD, PWA Auto-Reload)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `0fd43d66-42f3-4d3e-bec8-a98470b9145e`)
 - **Target Branch:** `feat/v1.9-document-scanner-and-perspective-dewarp` (Commit: `c8319fe`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -408,6 +419,7 @@ This log is the permanent record of all production releases for the Brickwork pl
 ---
 
 #### Version 1.9.2 — 2026-10-14 (Fix Release: Viewfinder Freeze on Capture & Image Synchronization)
+
 - **Deployment Status:** Deployed to Cloudflare Workers (Version ID: `d4c8fdb2-6dd2-44f2-9231-b7172896a3dd`)
 - **Target Branch:** `feat/v1.9-document-scanner-and-perspective-dewarp` (Commit: `0bbd976`)
 - **Merge Status:** Branch pushed to GitHub, awaiting manual user merge into `main`.
@@ -417,4 +429,3 @@ This log is the permanent record of all production releases for the Brickwork pl
   - **Capture Concurrency Token & Background Suppression:** Added `paused={showReview || isProcessing}` prop to `CameraViewfinder` and an `activeCaptureId` concurrency token in `/capture`, guaranteeing that background camera loops or duplicate auto-snaps cannot trigger while the pre-save review sheet is open, eliminating race conditions where subsequent frames overwrote the saved receipt image.
   - **Interactive Receipt Lightbox Zoom:** Added a tap-to-enlarge zoom feature in `PreSaveBottomSheet` on the receipt thumbnail, allowing users to tap and visually inspect the full dewarped receipt image before persisting.
   - **Quality Gates:** 100% passing Vitest unit & component tests (103/103 tests across 12 test suites), 100% passing Playwright E2E tests (17/17 tests), and `svelte-check` (0 errors, 0 warnings). Production Cloudflare Workers build verified.
-

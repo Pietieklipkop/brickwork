@@ -1,7 +1,12 @@
 import { fail, redirect, error } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '$lib/server/db';
-import { expense as expenseTable, category as categoryTable, company as companyTable, paymentAccount as paymentAccountTable } from '$lib/server/db/schema';
+import {
+	expense as expenseTable,
+	category as categoryTable,
+	company as companyTable,
+	paymentAccount as paymentAccountTable
+} from '$lib/server/db/schema';
 import { deleteReceiptsFromR2 } from '$lib/server/storage';
 import { verifyCategoryInCompany } from '$lib/server/authz';
 import { calculateCycleWindow, formatSastIsoDate } from '$lib/domain/billing';
@@ -15,10 +20,7 @@ export const load: PageServerLoad = async ({ parent, url, platform }) => {
 
 	// Parse search/filter query parameters (AC-09) and enforce tenant authorization
 	const requestedCompanyId = url.searchParams.get('company') || activeCompany.id;
-	if (
-		requestedCompanyId !== 'all' &&
-		!companies.some((c) => c.id === requestedCompanyId)
-	) {
+	if (requestedCompanyId !== 'all' && !companies.some((c) => c.id === requestedCompanyId)) {
 		throw error(403, 'Forbidden: You do not have access to this company.');
 	}
 	const selectedCompanyId = requestedCompanyId;
@@ -51,7 +53,10 @@ export const load: PageServerLoad = async ({ parent, url, platform }) => {
 		.from(categoryTable)
 		.where(
 			selectedCompanyId === 'all'
-				? inArray(categoryTable.companyId, companies.map((c) => c.id))
+				? inArray(
+						categoryTable.companyId,
+						companies.map((c) => c.id)
+					)
 				: eq(categoryTable.companyId, selectedCompanyId)
 		);
 
@@ -59,7 +64,12 @@ export const load: PageServerLoad = async ({ parent, url, platform }) => {
 	const conditions = [];
 
 	if (selectedCompanyId === 'all') {
-		conditions.push(inArray(expenseTable.companyId, companies.map((c) => c.id)));
+		conditions.push(
+			inArray(
+				expenseTable.companyId,
+				companies.map((c) => c.id)
+			)
+		);
 	} else {
 		conditions.push(eq(expenseTable.companyId, selectedCompanyId));
 	}
@@ -214,8 +224,8 @@ export const actions: Actions = {
 			return fail(403, { error: 'Unauthorized to delete this expense.' });
 		}
 
-		const keysToDelete = [deleted.receiptImageKey, deleted.ocrImageKey].filter(
-			(k): k is string => Boolean(k)
+		const keysToDelete = [deleted.receiptImageKey, deleted.ocrImageKey].filter((k): k is string =>
+			Boolean(k)
 		);
 		if (keysToDelete.length > 0 && platform?.env?.RECEIPTS_BUCKET) {
 			await deleteReceiptsFromR2(platform.env.RECEIPTS_BUCKET, keysToDelete);

@@ -50,7 +50,9 @@ export const companyMember = sqliteTable(
 			.notNull()
 			.references(() => user.id, { onDelete: 'cascade' }),
 		role: text('role').notNull().default('member'),
-		canManageCategories: integer('can_manage_categories', { mode: 'boolean' }).notNull().default(false),
+		canManageCategories: integer('can_manage_categories', { mode: 'boolean' })
+			.notNull()
+			.default(false),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull(),
@@ -149,7 +151,9 @@ export const expense = sqliteTable(
 		rawAiExtraction: text('raw_ai_extraction'), // JSON snapshot of Workers AI OCR output
 		notes: text('notes'),
 		isReimbursable: integer('is_reimbursable', { mode: 'boolean' }).notNull().default(false),
-		reimbursableCompanyId: text('reimbursable_company_id').references(() => company.id, { onDelete: 'set null' }),
+		reimbursableCompanyId: text('reimbursable_company_id').references(() => company.id, {
+			onDelete: 'set null'
+		}),
 		createdAt: integer('created_at', { mode: 'timestamp_ms' })
 			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
 			.notNull(),

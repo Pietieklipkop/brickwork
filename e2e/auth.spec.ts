@@ -15,7 +15,9 @@ test.describe('Authentication & Session Handling (AC-10, AC-11)', () => {
 		await expect(page).toHaveURL(/.*\/login/);
 	});
 
-	test('login page has email and password inputs with proper validation attributes', async ({ page }) => {
+	test('login page has email and password inputs with proper validation attributes', async ({
+		page
+	}) => {
 		await page.goto('/login');
 
 		const emailInput = page.locator('#email');
@@ -33,7 +35,9 @@ test.describe('Authentication & Session Handling (AC-10, AC-11)', () => {
 		await expect(page.locator('a[href="/forgot-password"]')).toBeVisible();
 	});
 
-	test('register page has cycle start day input bounded 1 to 28 (AC-06, AC-11)', async ({ page }) => {
+	test('register page has cycle start day input bounded 1 to 28 (AC-06, AC-11)', async ({
+		page
+	}) => {
 		await page.goto('/register');
 
 		const cycleSelect = page.locator('#monthStartDay');

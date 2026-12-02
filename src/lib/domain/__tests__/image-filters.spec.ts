@@ -67,10 +67,7 @@ describe('Image Preprocessing & OCR Enhancement Pipeline', () => {
 			// Green: [0, 255, 0, 255] -> ~149
 			// Blue: [0, 0, 255, 255] -> ~28
 			const rgba = new Uint8ClampedArray([
-				255, 0, 0, 255,
-				0, 255, 0, 255,
-				0, 0, 255, 255,
-				255, 255, 255, 255
+				255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255
 			]);
 
 			const gray = toGrayscale(rgba, 2, 2);

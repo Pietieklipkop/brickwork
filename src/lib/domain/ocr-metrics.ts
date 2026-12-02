@@ -92,7 +92,10 @@ export function compareOcrExtraction(
 	const normFinalVendor = normalizeVendor(finalData.vendorName);
 
 	// Vendor is considered changed if extracted was missing, unknown, or differs from final
-	const isVendorUnknown = !normExtractedVendor || normExtractedVendor === 'unknown vendor' || normExtractedVendor === 'unknown';
+	const isVendorUnknown =
+		!normExtractedVendor ||
+		normExtractedVendor === 'unknown vendor' ||
+		normExtractedVendor === 'unknown';
 	const vendorChanged = isVendorUnknown || normExtractedVendor !== normFinalVendor;
 
 	// Amount is considered changed if extracted was 0 or differs from final

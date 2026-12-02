@@ -81,10 +81,14 @@ export function quadArea(quad: Quad): number {
 	return (
 		0.5 *
 		Math.abs(
-			p0.x * p1.y - p1.x * p0.y +
-			p1.x * p2.y - p2.x * p1.y +
-			p2.x * p3.y - p3.x * p2.y +
-			p3.x * p0.y - p0.x * p3.y
+			p0.x * p1.y -
+				p1.x * p0.y +
+				p1.x * p2.y -
+				p2.x * p1.y +
+				p2.x * p3.y -
+				p3.x * p2.y +
+				p3.x * p0.y -
+				p0.x * p3.y
 		)
 	);
 }
@@ -141,10 +145,14 @@ export function computeHomographyCoefficients(quad: Quad): {
 } {
 	const [s0, s1, s2, s3] = quad;
 
-	const x0 = s0.x, y0 = s0.y;
-	const x1 = s1.x, y1 = s1.y;
-	const x2 = s2.x, y2 = s2.y;
-	const x3 = s3.x, y3 = s3.y;
+	const x0 = s0.x,
+		y0 = s0.y;
+	const x1 = s1.x,
+		y1 = s1.y;
+	const x2 = s2.x,
+		y2 = s2.y;
+	const x3 = s3.x,
+		y3 = s3.y;
 
 	const dx1 = x1 - x2;
 	const dx2 = x3 - x2;
@@ -230,9 +238,15 @@ export function sampleBilinearRGBA(
 	const idx11 = (y1 * srcWidth + x1) * 4;
 
 	const r = Math.round(src[idx00] * w00 + src[idx10] * w10 + src[idx01] * w01 + src[idx11] * w11);
-	const g = Math.round(src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11);
-	const b = Math.round(src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11);
-	const a = Math.round(src[idx00 + 3] * w00 + src[idx10 + 3] * w10 + src[idx01 + 3] * w01 + src[idx11 + 3] * w11);
+	const g = Math.round(
+		src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11
+	);
+	const b = Math.round(
+		src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11
+	);
+	const a = Math.round(
+		src[idx00 + 3] * w00 + src[idx10 + 3] * w10 + src[idx01 + 3] * w01 + src[idx11 + 3] * w11
+	);
 
 	return [r, g, b, a];
 }
@@ -406,7 +420,7 @@ export function convexHull(points: Point[]): Point[] {
 	if (points.length <= 3) return points.slice();
 
 	// Sort points primarily by x, then by y
-	const sorted = points.slice().sort((a, b) => a.x === b.x ? a.y - b.y : a.x - b.x);
+	const sorted = points.slice().sort((a, b) => (a.x === b.x ? a.y - b.y : a.x - b.x));
 
 	// Cross product of OA and OB vectors: (A.x - O.x)*(B.y - O.y) - (A.y - O.y)*(B.x - O.x)
 	function cross(o: Point, a: Point, b: Point): number {
@@ -509,7 +523,7 @@ export function detectReceiptQuad(
 ): Quad | null {
 	if (width < 30 || height < 30 || gray.length < width * height) return null;
 
-	const minAreaFraction = options.minAreaFraction ?? 0.10;
+	const minAreaFraction = options.minAreaFraction ?? 0.1;
 	const maxAreaFraction = options.maxAreaFraction ?? 0.95;
 
 	// Calculate base Otsu threshold on the downscaled frame
@@ -580,10 +594,22 @@ export function smoothQuad(current: Quad, prev: Quad | null, alpha = 0.35): Quad
 	if (!prev) return current;
 
 	return [
-		{ x: alpha * current[0].x + (1 - alpha) * prev[0].x, y: alpha * current[0].y + (1 - alpha) * prev[0].y },
-		{ x: alpha * current[1].x + (1 - alpha) * prev[1].x, y: alpha * current[1].y + (1 - alpha) * prev[1].y },
-		{ x: alpha * current[2].x + (1 - alpha) * prev[2].x, y: alpha * current[2].y + (1 - alpha) * prev[2].y },
-		{ x: alpha * current[3].x + (1 - alpha) * prev[3].x, y: alpha * current[3].y + (1 - alpha) * prev[3].y }
+		{
+			x: alpha * current[0].x + (1 - alpha) * prev[0].x,
+			y: alpha * current[0].y + (1 - alpha) * prev[0].y
+		},
+		{
+			x: alpha * current[1].x + (1 - alpha) * prev[1].x,
+			y: alpha * current[1].y + (1 - alpha) * prev[1].y
+		},
+		{
+			x: alpha * current[2].x + (1 - alpha) * prev[2].x,
+			y: alpha * current[2].y + (1 - alpha) * prev[2].y
+		},
+		{
+			x: alpha * current[3].x + (1 - alpha) * prev[3].x,
+			y: alpha * current[3].y + (1 - alpha) * prev[3].y
+		}
 	];
 }
 
@@ -639,7 +665,10 @@ export function dewarpQuadCanvas(
 	}
 
 	const pixelQuad: Quad = isNormalized ? denormalizeQuad(quad, srcWidth, srcHeight) : quad;
-	const { width: targetWidth, height: targetHeight } = calculateUnwarpedDimensions(pixelQuad, maxDimension);
+	const { width: targetWidth, height: targetHeight } = calculateUnwarpedDimensions(
+		pixelQuad,
+		maxDimension
+	);
 
 	// Get source RGBA data
 	const tempCanvas = document.createElement('canvas');
@@ -674,4 +703,3 @@ export function dewarpQuadCanvas(
 
 	return outputCanvas;
 }
-

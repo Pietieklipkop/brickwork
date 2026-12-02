@@ -7,7 +7,9 @@ export const actions: Actions = {
 	default: async ({ request, locals, platform }) => {
 		const data = await request.formData();
 		const name = String(data.get('name') || '').trim();
-		const email = String(data.get('email') || '').trim().toLowerCase();
+		const email = String(data.get('email') || '')
+			.trim()
+			.toLowerCase();
 		const password = String(data.get('password') || '');
 		const monthStartDayRaw = Number(data.get('monthStartDay') || 1);
 		const monthStartDay = Math.min(Math.max(monthStartDayRaw, 1), 28);
@@ -43,7 +45,6 @@ export const actions: Actions = {
 			// Bootstrap Personal Profile & Starter Categories
 			const db = getDb(platform.env.DB);
 			await seedPersonalProfile(db, res.user.id, monthStartDay);
-
 		} catch (err: any) {
 			const msg = err?.message || '';
 			if (msg.includes('already exists') || msg.includes('UNIQUE constraint failed')) {

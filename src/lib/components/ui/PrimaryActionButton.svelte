@@ -50,19 +50,20 @@
 	aria-label={ariaLabel}
 	aria-busy={loading}
 	{onclick}
-	class="inline-flex items-center justify-center h-12 px-6 rounded-lg font-semibold text-[15px] tracking-wide shadow-sm border border-transparent transition-all duration-150 active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none {fullWidth
+	class="inline-flex h-12 items-center justify-center rounded-lg border border-transparent px-6 text-[15px] font-semibold tracking-wide shadow-sm transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:active:scale-100 {fullWidth
 		? 'w-full sm:w-auto sm:min-w-[140px]'
 		: ''} {variantClasses} {className}"
 >
 	{#if loading}
 		<svg
-			class="animate-spin -ml-1 mr-2 h-5 w-5 text-current"
+			class="mr-2 -ml-1 h-5 w-5 animate-spin text-current"
 			xmlns="http://www.w3.org/2000/svg"
 			fill="none"
 			viewBox="0 0 24 24"
 			aria-hidden="true"
 		>
-			<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+			<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+			></circle>
 			<path
 				class="opacity-75"
 				fill="currentColor"
@@ -72,7 +73,7 @@
 		<span>Processing...</span>
 	{:else}
 		{#if leadingIcon}
-			<span class="mr-2 inline-flex items-center shrink-0">
+			<span class="mr-2 inline-flex shrink-0 items-center">
 				{@render leadingIcon()}
 			</span>
 		{/if}
@@ -82,7 +83,7 @@
 		{/if}
 
 		{#if trailingIcon}
-			<span class="ml-2 inline-flex items-center shrink-0">
+			<span class="ml-2 inline-flex shrink-0 items-center">
 				{@render trailingIcon()}
 			</span>
 		{/if}

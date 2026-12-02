@@ -100,7 +100,8 @@ describe('Receipt AI Extraction & Category Matching Engine', () => {
 		});
 
 		it('parses markdown-fenced JSON string', () => {
-			const rawString = '```json\n{"vendor_name": "ENGEN QUICKSHOP", "total": "R 150,00", "date": "2026-05-01"}\n```';
+			const rawString =
+				'```json\n{"vendor_name": "ENGEN QUICKSHOP", "total": "R 150,00", "date": "2026-05-01"}\n```';
 
 			const result = sanitizeExtractedReceipt(rawString, sampleCategories);
 			expect(result.vendorName).toBe('Engen Quickshop');
@@ -195,7 +196,9 @@ Here is the extracted information from the receipt:
 	describe('buildExtractionPrompt', () => {
 		it('injects user categories and payment card instructions into the prompt', () => {
 			const prompt = buildExtractionPrompt(['Groceries & Food', 'Office Tech', 'Fuel']);
-			expect(prompt).toContain('Choose the closest matching category from this list: "Groceries & Food", "Office Tech", "Fuel"');
+			expect(prompt).toContain(
+				'Choose the closest matching category from this list: "Groceries & Food", "Office Tech", "Fuel"'
+			);
 			expect(prompt).toContain('TOTAL DUE');
 			expect(prompt).toContain('ELECTRONIC PAYMENT');
 			expect(prompt).toContain('card_digits');

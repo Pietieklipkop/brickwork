@@ -3,13 +3,14 @@
 **Version:** 0.1 (Draft)  
 **Date:** 16 September 2026  
 **Author:** Stefan van Dyk  
-**Status:** DRAFT  
+**Status:** DRAFT
 
 ---
 
 ## 1. Design Principles & Mobile-First Layout
 
 Brickwork is designed primarily for real-time receipt capture at the till point. The interface prioritizes:
+
 1. **Frictionless Capture**: Zero extra taps to snap a receipt; the camera is one tap away from anywhere in the app.
 2. **Thumb-Zone Ergonomics**: Essential controls (shutter button, bottom navigation, save confirmation) are anchored within bottom reach.
 3. **Glanceable Tax & Budget Compliance**: Immediate color-coded progress bars show category capacity so users instantly know which card to swipe.
@@ -34,11 +35,13 @@ Brickwork is designed primarily for real-time receipt capture at the till point.
 ## 3. Navigation Architecture
 
 Fixed Bottom App Bar with persistent tabs:
+
 ```text
 ┌────────────────────────────────────────────────────────┐
 │  [🏠 Home]    [🧾 History]    ( 📷 )    [🏢 Entities]  [⚙️ Settings] │
 └────────────────────────────────────────────────────────┘
 ```
+
 - **Center Action Button (📷)**: Elevated, high-contrast action button that triggers the camera capture workflow immediately.
 
 ---
@@ -79,7 +82,7 @@ Fixed Bottom App Bar with persistent tabs:
 ```
 
 - **Company Switcher**: Prominent top dropdown allowing instant switching between Personal and any registered company.
-- **Date Range Filter (AC-17)**: A compact filter trigger located in the top-left of the Active Cycle summary card. 
+- **Date Range Filter (AC-17)**: A compact filter trigger located in the top-left of the Active Cycle summary card.
   - In default mode: Displays neutral styling `[ 🔍 Filter Dates ]`.
   - When custom dates are active: Displays a prominent warning color (`btn-warning` / amber `[ ⚠ Custom Dates: DD MMM – DD MMM ]`) with quick reset to billing cycle.
 - **Budget Utilization Donut Chart (AC-18)**: Replaces the 3 separate numeric blocks with an SVG Donut/Pie chart that visually contrasts Cycle Spend and Remaining Budget against the Monthly Target. Reduces vertical footprint while delivering high-density comparative insights.
@@ -93,26 +96,30 @@ Fixed Bottom App Bar with persistent tabs:
 `/capture` offers dual capture modes to accommodate both physical receipts and digital/email receipts:
 
 #### Mode Switcher:
+
 - **[ 📷 Camera ]**: Live viewfinder stream for physical point-of-purchase slips.
 - **[ 📁 Upload File ]**: Dedicated dropzone and file selector for digital invoices and receipts received via email.
 - **[ ✍ Enter Manually ]**: Manual fallback modal without image requirement.
 
 #### Step 1A: Live Camera Viewfinder
+
 - Fullscreen camera stream via HTML5 `MediaDevices`.
 - Alignment frame guide for till slip positioning.
 - Shutter button with tactile feedback.
 
 #### Step 1B: Dedicated File Upload Dropzone (AC-19)
+
 - Drag-and-drop zone supporting images (`.png`, `.jpg`, `.jpeg`, `.webp`).
 - Direct file picker without forced mobile camera constraints (`capture="environment"` disabled for file uploads).
-- Clear instruction for email receipts: *"Drop email receipt screenshots or invoices here"*.
+- Clear instruction for email receipts: _"Drop email receipt screenshots or invoices here"_.
 
 #### Step 2: AI Processing State (<2.0s)
-- Translucent backdrop showing captured or uploaded still.
-- Pulse loader: *"Extracting vendor, amount and category via Cloudflare AI..."*
 
+- Translucent backdrop showing captured or uploaded still.
+- Pulse loader: _"Extracting vendor, amount and category via Cloudflare AI..."_
 
 #### Step 3: Pre-Save Review Bottom Sheet
+
 ```text
 ┌──────────────────────────────────────────────┐
 │  Review & Confirm Expense                    │
@@ -145,6 +152,7 @@ Fixed Bottom App Bar with persistent tabs:
 │  [ ✅ Save Expense ]    [ ❌ Retake / Discard ]│
 └──────────────────────────────────────────────┘
 ```
+
 - Every field is editable before saving.
 - Category defaults to the AI prediction but can be changed with one tap.
 - Payment account automatically defaults to the selected company's default account.
@@ -191,21 +199,21 @@ Fixed Bottom App Bar with persistent tabs:
 ### 4.5 User Settings & Company Collaboration (`/settings`)
 
 - **User Profile**: Name, email, role badge (`Main Member`).
-- **Month Cycle Start Day**: Numerical selector constrained between `1` and `28` (with preview explanation, e.g., *"Your month cycle runs from the 15th to the 14th of each month"*).
+- **Month Cycle Start Day**: Numerical selector constrained between `1` and `28` (with preview explanation, e.g., _"Your month cycle runs from the 15th to the 14th of each month"_).
 - **Payment Cards & Accounts Management (AC-20)**:
   - Accessible for both **Personal** profiles and any **Business** entity selected in the top company switcher.
   - **Cards Ledger**: Lists all cards and payment methods linked to the active entity with card icon and `Default` badge.
   - **Make Default**: One-click action to switch the default payment card for that company.
-  - **Add Card Form**: Input for card/account name (e.g. *"FNB Credit Card"*, *"Standard Bank Corporate Cheque"*) with optional *"Set as default"* toggle.
+  - **Add Card Form**: Input for card/account name (e.g. _"FNB Credit Card"_, _"Standard Bank Corporate Cheque"_) with optional _"Set as default"_ toggle.
   - **Edit & Delete**: Rename existing cards or delete non-primary cards (prevents deleting the last remaining card to ensure a valid default exists).
 - **Company Collaboration & Members**:
   - For company owners:
     - Add collaborator by email.
-    - Permission toggle: *"Allow member to manage categories & spend targets"*.
+    - Permission toggle: _"Allow member to manage categories & spend targets"_.
     - Collaborator list displaying member name, email, permissions badge, and `Remove` action button.
   - For invited members:
     - Member list is view-only.
-    - Category & spend target modification is restricted unless the owner enabled the category management permission toggle. If restricted, a clear banner indicates: *"View-only: Category management permission not granted by company owner."*
+    - Category & spend target modification is restricted unless the owner enabled the category management permission toggle. If restricted, a clear banner indicates: _"View-only: Category management permission not granted by company owner."_
 - **Password Reset**: Option to trigger a password reset email to registered address.
 - **Sign Out**: Clears session cookie and redirects to `/auth/login`.
 

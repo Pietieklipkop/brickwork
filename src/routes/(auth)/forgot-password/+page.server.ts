@@ -8,7 +8,9 @@ import { sha256Hex } from '$lib/server/authz';
 export const actions: Actions = {
 	default: async ({ request, platform, url }) => {
 		const data = await request.formData();
-		const email = String(data.get('email') || '').trim().toLowerCase();
+		const email = String(data.get('email') || '')
+			.trim()
+			.toLowerCase();
 
 		if (!email || !email.includes('@')) {
 			return fail(400, { error: 'Please provide a valid email address.' });

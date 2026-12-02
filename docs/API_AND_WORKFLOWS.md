@@ -3,13 +3,14 @@
 **Version:** 0.1 (Draft)  
 **Date:** 16 September 2026  
 **Author:** Stefan van Dyk  
-**Status:** DRAFT  
+**Status:** DRAFT
 
 ---
 
 ## 1. Overview & Architecture Patterns
 
 Brickwork follows standard **SvelteKit 2** conventions:
+
 - **Server Form Actions (`+page.server.ts`)** are used for state mutations (creating expenses, updating categories, changing settings, deleting records) to enable native form handling and progressive enhancement without complex client state.
 - **REST / Stream Endpoints (`+server.ts`)** are used for multipart binary uploads (camera image extraction) and authenticated file streaming from Cloudflare R2.
 - **Validation**: Strict schema validation on all inputs before executing D1 or R2 operations.
@@ -42,10 +43,12 @@ sequenceDiagram
 ```
 
 #### Request Payload
+
 - `Content-Type`: `multipart/form-data`
 - `file`: JPEG binary blob (< 1 MB)
 
 #### AI Prompt Template
+
 ```text
 You are an expert South African receipt parser. Analyze this till slip image and extract:
 1. Vendor / Merchant name (e.g. Checkers, Pick n Pay, Woolworths, Engen, Shell, Builders)
@@ -64,7 +67,9 @@ Respond ONLY with valid JSON in this exact structure:
 ```
 
 #### Fallback Behavior
+
 If Cloudflare AI fails to respond within 2.5 seconds or fails schema validation:
+
 - The endpoint returns `{ success: false, fallback: true }`.
 - The client seamlessly advances to the review screen with blank fields and the captured thumbnail, allowing manual entry without blocking the user.
 
@@ -87,6 +92,7 @@ If Cloudflare AI fails to respond within 2.5 seconds or fails schema validation:
 ### 3.1 Expense Actions (`/capture` and `/expenses/+page.server.ts`)
 
 #### `create` Action
+
 1. Validates form data: `vendorName`, `amountCents`, `transactionDate`, `companyId`, `categoryId`, `accountId`, `receiptImageBase64`, `isReimbursable`, `reimbursableCompanyId`.
 2. If `isReimbursable` is true, validates that active company is Personal and `reimbursableCompanyId` references an active business company.
 3. Generates unique expense ID `exp_${nanoid()}` and R2 key:
@@ -98,10 +104,12 @@ If Cloudflare AI fails to respond within 2.5 seconds or fails schema validation:
 6. Redirects to `/dashboard` with success notification.
 
 #### `update` Action
+
 1. Validates user ownership or company access.
 2. Updates editable fields (`vendorName`, `amountCents`, `transactionDate`, `categoryId`, `accountId`, `isReimbursable`, `reimbursableCompanyId`) in D1.
 
 #### `delete` Action
+
 1. Retrieves target expense from D1 to get `receiptImageKey`.
 2. Deletes object from Cloudflare R2: `platform.env.RECEIPTS_BUCKET.delete(receiptImageKey)`.
 3. Deletes record from D1 `expenses` table.
@@ -143,10 +151,10 @@ If Cloudflare AI fails to respond within 2.5 seconds or fails schema validation:
   4. Dispatches email via Cloudflare Email Send:
      ```typescript
      await platform.env.EMAIL.send({
-       from: "noreply@brickwork.co.za",
-       to: user.email,
-       subject: "Reset your Brickwork password",
-       text: `Click the link to reset your password: ${APP_URL}/auth/reset-password?token=${rawToken}`
+     	from: 'noreply@brickwork.co.za',
+     	to: user.email,
+     	subject: 'Reset your Brickwork password',
+     	text: `Click the link to reset your password: ${APP_URL}/auth/reset-password?token=${rawToken}`
      });
      ```
 - `resetPassword`:
@@ -178,4 +186,3 @@ If Cloudflare AI fails to respond within 2.5 seconds or fails schema validation:
   3. Image is downscaled to max 1600px via HTML5 Canvas and compressed to WebP (0.82 quality) in the browser.
   4. Dispatches to `POST /api/extract` for Cloudflare Workers AI OCR extraction.
   5. Advances to `PreSaveBottomSheet` populated with extracted metadata and local preview.
-
