@@ -1,46 +1,36 @@
-# Brickwork — Documentation & Specifications
+# Brickwork — Documentation & Specification Index
 
-This directory contains the formal architectural, database, UI/UX, API, and quality assurance specifications for **Brickwork**.
+This directory is the canonical specification suite for **Brickwork**, a mobile-first Progressive Web Application (PWA) for real-time point-of-purchase expense tracking, multi-entity ZAR budgeting, and Cloudflare Workers AI receipt extraction running on Cloudflare Workers, D1, R2, and Email Send.
 
 ---
 
-## Document Index
+## Canonical Specification Reading Order
 
-1. [**SPECIFICATION.md**](./SPECIFICATION.md)  
-   The baseline Application Specification v0.2 by Stefan van Dyk detailing scope, business requirements, non-functional requirements, and acceptance criteria (AC-01 through AC-14).
+Follow these documents in order when designing, implementing, or reviewing changes:
 
-2. [**DESIGN_PRINCIPLES.md**](./DESIGN_PRINCIPLES.md)  
-   Core design pillars (Point-of-Purchase Velocity, Unambiguous Glanceability, Respectful Control), WCAG 2.1 AA accessibility commitment, and visual hierarchy guidelines.
+| Step  | Document                                                       | Purpose                                                                                                   | Status     |
+| :---- | :------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- | :--------- |
+| **1** | [vision-and-validation.md](./vision-and-validation.md)         | Problem statement, personas, value proposition, edge risk matrix, anti-goals, KPIs                        | `Verified` |
+| **2** | [prd.md](./prd.md)                                             | RBAC matrix, entity state machines, Epics (`EP-001`–`EP-008`), NFRs & compliance                          | `Verified` |
+| **3** | [user-stories-and-journeys.md](./user-stories-and-journeys.md) | End-to-end journeys (`UJ-001`–`UJ-008`), stories (`US-001`–`US-028`), `TEST-US-XXX` matrix                | `Verified` |
+| **4** | [ui-ux-design.md](./ui-ux-design.md)                           | Route tree, screen flows, wireframes, UI attribute roster, Svelte 5 component inventory                   | `Verified` |
+| **5** | [tech-spec-and-schema.md](./tech-spec-and-schema.md)           | Cloudflare topology, `wrangler.jsonc` bindings, Drizzle D1 schema, R2 streaming & SHA-256                 | `Verified` |
+| **6** | [api-and-security.md](./api-and-security.md)                   | Better Auth + Mandatory TOTP 2FA, Valibot schemas, server contracts, Turnstile, Rate Limiting, ISMS audit | `Verified` |
+| **7** | [roadmap.md](./roadmap.md)                                     | Phased remediation & v2.0 delivery (`rev-it` Slices 1–9), `TEST-US-XXX` gates, launch checklist           | `Verified` |
+| **8** | [scaffolding-guide.md](./scaffolding-guide.md)                 | `pnpm` setup, local/remote D1 migrations, Turnstile/secrets, CI/CD verification                           | `Verified` |
 
-3. [**DESIGN_TOKENS.md**](./DESIGN_TOKENS.md)  
-   Comprehensive design tokens specification covering light/dark semantic color palette, typographic scale with tabular numerals, and the 8pt/4pt mobile spacing scale.
+---
 
-4. [**COMPONENT_SPECS.md**](./COMPONENT_SPECS.md)  
-   Detailed anatomy, interactive states, and responsive specifications for the 3 critical components: `PrimaryActionButton`, `CurrencyInputField`, and `CategoryBudgetCard`.
+## Governance, Decisions & Linked Reference Docs
 
-5. [**LAYOUT_AND_ELEVATION.md**](./LAYOUT_AND_ELEVATION.md)  
-   Responsive grid parameters across Mobile, Tablet, and Desktop, 4-tier elevation and box-shadow system, and spatial hierarchy rules.
-
-6. [**templates/COMPONENT_DOC_TEMPLATE.md**](./templates/COMPONENT_DOC_TEMPLATE.md)  
-   Standardized Markdown template for documenting any new component in the Brickwork design system (anatomy, states, Svelte 5 props, tokens, UX guidelines, WCAG 2.1 AA a11y).
-
-7. [**ARCHITECTURE.md**](./ARCHITECTURE.md)  
-   Cloudflare edge topology, SvelteKit Workers runtime, Cloudflare Workers AI pipeline (`@cf/meta/llama-3.2-11b-vision-instruct`), Cloudflare R2 bucket security & lifecycle, Cloudflare Email Send, and PWA configuration.
-
-8. [**DATABASE_SCHEMA.md**](./DATABASE_SCHEMA.md)  
-   Drizzle ORM entity definitions for Cloudflare D1 (SQLite), Better Auth schema, relations, index optimizations, integer ZAR cent conventions, and the SAST billing cycle calculation algorithm.
-
-9. [**UI_UX_SPEC.md**](./UI_UX_SPEC.md)  
-   Mobile-first screen specifications, thumb-zone ergonomics, DaisyUI theme, receipt camera viewfinder, pre-save review bottom sheet, dashboard progress bars, and expense filtering UX.
-
-10. [**API_AND_WORKFLOWS.md**](./API_AND_WORKFLOWS.md)  
-    SvelteKit form actions, REST endpoints, receipt image extraction and R2 streaming pipelines, error handling, and password reset email workflows.
-
-11. [**TEST_PLAN.md**](./TEST_PLAN.md)  
-    Quality assurance plan, Vitest unit test suites for cycle math & financial calculations, and Playwright end-to-end test suites mapped directly to AC-01 through AC-14.
-
-12. [**ENTERPRISE_SYSTEM_SPECIFICATION.md**](./ENTERPRISE_SYSTEM_SPECIFICATION.md)  
-    Enterprise System Architecture & Compliance Specification: statutory compliance (POPIA, GDPR, SARS s29, ISO 27001/25010, WCAG 2.1 AA), C4 context topology, Svelte 5 Runes lifecycle, 3-tier token pipeline, zero-trust R2/D1 security, and CI/CD quality gates.
-
-13. [**RELEASE_GUIDELINES.md**](./RELEASE_GUIDELINES.md)  
-    DevOps feature release and deployment guidelines: spec-first governance, release branch conventions, automated quality gates, explicit user deployment authorization, Cloudflare edge delivery, and release changelog.
+| Document                                                                     | Scope & Authority                                                                                                     |
+| :--------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
+| [DECISION-REGISTER.md](./DECISION-REGISTER.md)                               | Confirmed v2.0 decisions (`DEC-001`–`DEC-007`) and deferred items (`DEF-001`–`DEF-006`) with safe working assumptions |
+| [AGENTS.md](../AGENTS.md) ([Backup](./AGENTS.backup.md))                     | Mandatory AI engineering rules, change protocol, Svelte 5 Runes, ZAR cents, SAST, and CI/PR release workflow          |
+| [ENTERPRISE_SYSTEM_SPECIFICATION.md](./ENTERPRISE_SYSTEM_SPECIFICATION.md)   | Statutory compliance baseline (POPIA, GDPR, SARS s29–32, ISO 27001/25010, WCAG 2.1 AA)                                |
+| [DESIGN_PRINCIPLES.md](./DESIGN_PRINCIPLES.md)                               | Core UX pillars: Point-of-Purchase Velocity, Unambiguous Glanceability, Respectful Control                            |
+| [DESIGN_TOKENS.md](./DESIGN_TOKENS.md)                                       | Semantic light/dark color tokens, tabular numeral typography, 8pt/4pt spacing scale                                   |
+| [COMPONENT_SPECS.md](./COMPONENT_SPECS.md)                                   | Detailed anatomy & interactive states for `PrimaryActionButton`, `CurrencyInputField`, `CategoryBudgetCard`           |
+| [LAYOUT_AND_ELEVATION.md](./LAYOUT_AND_ELEVATION.md)                         | Responsive viewport grids and 4-tier elevation shadow tokens                                                          |
+| [templates/COMPONENT_DOC_TEMPLATE.md](./templates/COMPONENT_DOC_TEMPLATE.md) | Required template for documenting new UI components                                                                   |
+| [RELEASE_GUIDELINES.md](./RELEASE_GUIDELINES.md)                             | Branch conventions, PR + CI gates, deploy-from-`main` approval gate, and Release Log                                  |
