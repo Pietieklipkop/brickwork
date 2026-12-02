@@ -29,7 +29,7 @@ flowchart TD
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "brickwork",
 	"compatibility_date": "2026-09-16",
-	"compatibility_flags": ["no_nodejs_compat", "no_nodejs_compat_v2", "nodejs_als"],
+	"compatibility_flags": ["nodejs_compat"],
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"assets": {
 		"binding": "ASSETS",
@@ -85,7 +85,7 @@ flowchart TD
 ### Workers Runtime Contract
 
 - **Bindings & Secrets:** All runtime bindings (`DB`, `RECEIPTS_BUCKET`, `AI`, `EMAIL`, `RATE_LIMITER_AUTH`, `RATE_LIMITER_OCR`), `vars` (`APP_URL`, `TIMEZONE`), and Wrangler secrets (`BETTER_AUTH_SECRET`, `TURNSTILE_SECRET_KEY`) **MUST** be accessed via `event.platform.env.<BINDING>` (never `process.env`).
-- **Node.js API Ban:** Because `compatibility_date >= 2026-08-04` enables `nodejs_compat` by default, `wrangler.jsonc` explicitly sets `["no_nodejs_compat", "no_nodejs_compat_v2", "nodejs_als"]` to enforce pure Web Standards (`fetch`, `crypto.subtle`, `crypto.DigestStream`, `ReadableStream`) and prevent silent `unenv` polyfill failures.
+- **Node.js API Ban in App Code:** `wrangler.jsonc` sets `"compatibility_flags": ["nodejs_compat"]` because `better-auth` depends on `node:crypto` (scrypt hashing) and `AsyncLocalStorage`, while Brickwork application code (`src/`) **MUST** use pure Web Standards (`fetch`, `crypto.subtle`, `DigestStream`, `ReadableStream`) and never import Node.js built-ins directly.
 - **Per-PoP Rate Limiting Caveat:** Cloudflare Workers `ratelimits` enforce thresholds per Cloudflare PoP location; therefore `RATE_LIMITER_AUTH` is paired with Cloudflare Turnstile and Better Auth's D1-backed 2FA account lockout for global abuse protection.
 
 ---

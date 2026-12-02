@@ -13,9 +13,13 @@ export type NewUser = typeof schema.user.$inferInsert;
 
 export type Session = typeof schema.session.$inferSelect;
 export type Account = typeof schema.account.$inferSelect;
+export type TwoFactor = typeof schema.twoFactor.$inferSelect;
 
 export type Company = typeof schema.company.$inferSelect;
 export type NewCompany = typeof schema.company.$inferInsert;
+
+export type CompanyMember = typeof schema.companyMember.$inferSelect;
+export type NewCompanyMember = typeof schema.companyMember.$inferInsert;
 
 export type Category = typeof schema.category.$inferSelect;
 export type NewCategory = typeof schema.category.$inferInsert;
@@ -31,3 +35,6 @@ export type NewPasswordResetToken = typeof schema.passwordResetToken.$inferInser
 
 export type OcrAccuracyLog = typeof schema.ocrAccuracyLog.$inferSelect;
 export type NewOcrAccuracyLog = typeof schema.ocrAccuracyLog.$inferInsert;
+
+export type AuditLog = typeof schema.auditLog.$inferSelect;
+export type NewAuditLog = typeof schema.auditLog.$inferInsert;
