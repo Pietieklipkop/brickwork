@@ -32,3 +32,10 @@
 - [ ] Private R2 receipt assets & atomic D1 + R2 deletion preserved (no orphaned objects)
 - [ ] Valibot validation applied to all Form Actions, query params, and API payloads (where touched)
 - [ ] WCAG 2.1 AA contrast & `>= 48x48px` mobile touch targets verified (where UI touched)
+
+### Deployment Impact, Backward Compatibility & Data Safety
+
+- [ ] **Deployment Required?** (`Yes — Worker deploy` / `Yes — Worker + D1 migration` / `No — CI/docs/tooling only`)
+- [ ] **No Breaking Changes:** Existing authenticated routes, API contracts, and user flows verified unaffected (or migration/compat path documented)
+- [ ] **Zero Data Loss (D1 & R2):** No destructive DDL (`DROP TABLE`/`DROP COLUMN`), no unguarded `INSERT OR REPLACE` on FK-referenced rows, and no orphaned or accidentally purged R2 receipt objects
+- [ ] **Migration & Rollback Safety:** Any new `drizzle/` SQL migration is additive/idempotent, generated via `pnpm db:generate`, verified against existing `d1_migrations`, and safe to roll back (`pnpm exec wrangler rollback`)
