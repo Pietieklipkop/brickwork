@@ -58,14 +58,14 @@ The release process follows seven sequential, interdependent phases:
 When a new feature, improvement, or bug fix is requested:
 
 1. **Analyze and Cross-Reference:** Compare the request against existing specifications in `docs/`:
-   - [SPECIFICATION.md](./SPECIFICATION.md) (User stories, business logic, acceptance criteria)
-   - [ARCHITECTURE.md](./ARCHITECTURE.md) (Edge bindings, runtime, infrastructure)
-   - [DATABASE_SCHEMA.md](./DATABASE_SCHEMA.md) (D1 schema, tables, indices, migrations)
-   - [UI_UX_SPEC.md](./UI_UX_SPEC.md) (Screens, interactions, forms, bottom sheets)
+   - [prd.md](./prd.md) (RBAC, state machines, Epics `EP-XXX`)
+   - [user-stories-and-journeys.md](./user-stories-and-journeys.md) (Journeys `UJ-XXX`, Stories `US-XXX`, `TEST-US-XXX`)
+   - [tech-spec-and-schema.md](./tech-spec-and-schema.md) (Cloudflare bindings, D1 schema, migrations, R2 streaming)
+   - [ui-ux-design.md](./ui-ux-design.md) (Routes, wireframes, UI attribute roster, Svelte 5 components)
    - [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) (Colors, spacing, typography)
    - [COMPONENT_SPECS.md](./COMPONENT_SPECS.md) (Svelte component contracts)
-   - [API_AND_WORKFLOWS.md](./API_AND_WORKFLOWS.md) (Server endpoints, actions, payloads)
-   - [TEST_PLAN.md](./TEST_PLAN.md) (Unit and E2E coverage requirements)
+   - [api-and-security.md](./api-and-security.md) (Valibot schemas, server contracts, Turnstile, ISMS audit)
+   - [roadmap.md](./roadmap.md) (Phased delivery & `TEST-US-XXX` completion gates)
 2. **Draft Spec Updates:** Write or update the formal specification in the impacted document(s).
 3. **Seek User Sign-Off:** If architectural or UI adjustments deviate from established patterns, outline the changes and request explicit user confirmation before touching code.
 
