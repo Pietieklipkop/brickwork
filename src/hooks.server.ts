@@ -29,6 +29,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			event.locals.user = null;
 		}
 	} catch (err) {
+		console.error('Failed to resolve auth session:', err);
 		event.locals.session = null;
 		event.locals.user = null;
 	}
@@ -37,11 +38,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const isPublicRoute =
 		pathname === '/' ||
-		pathname.startsWith('/login') ||
-		pathname.startsWith('/register') ||
-		pathname.startsWith('/forgot-password') ||
-		pathname.startsWith('/reset-password') ||
-		pathname.startsWith('/api/auth');
+		pathname === '/login' ||
+		pathname.startsWith('/login/') ||
+		pathname === '/register' ||
+		pathname.startsWith('/register/') ||
+		pathname === '/forgot-password' ||
+		pathname.startsWith('/forgot-password/') ||
+		pathname === '/reset-password' ||
+		pathname.startsWith('/reset-password/') ||
+		pathname.startsWith('/api/auth/');
 
 	// If unauthenticated and accessing a protected route, redirect to /login
 	if (!event.locals.user && !isPublicRoute) {

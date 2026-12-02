@@ -17,7 +17,7 @@
 
 ### Automated CI & Quality Gates
 
-- [ ] `pnpm check` passes (`wrangler types --check`, `svelte-kit sync`, `svelte-check` with 0 errors)
+- [ ] `pnpm check` passes (`wrangler types`, `svelte-kit sync`, `svelte-check` with 0 errors)
 - [ ] `pnpm lint` passes (`prettier --check .` and `eslint .`)
 - [ ] `pnpm db:migrate:local` applies cleanly on an empty local D1 database
 - [ ] `pnpm test:unit --run` passes all Vitest unit & component tests

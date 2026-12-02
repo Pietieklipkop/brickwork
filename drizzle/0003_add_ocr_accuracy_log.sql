@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS `ocr_accuracy_log` (
 	`raw_ocr_payload` text,
 	`created_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL
 );
-
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS `idx_ocr_accuracy_company` ON `ocr_accuracy_log` (`company_id`, `created_at`);
+--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS `idx_ocr_accuracy_status` ON `ocr_accuracy_log` (`status`);

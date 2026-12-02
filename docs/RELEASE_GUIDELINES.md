@@ -38,15 +38,15 @@ The release process follows seven sequential, interdependent phases:
 │  [ Phase 2: Branch Creation ] ─► Create isolated git branch: feat/vX.Y-<name>          │
 │               │                                                                        │
 │  [ Phase 3: Development & ] ───► Code in Svelte 5 / Run quality gates:                 │
-│         Quality Gates            pnpm check + pnpm test:unit + e2e + pnpm build        │
+│         Quality Gates            pnpm check + pnpm lint + db:migrate + tests + build   │
 │               │                                                                        │
-│  [ Phase 4: User Approval ] ───► Notify user work is complete; AWAIT DEPLOY REQUEST    │
+│  [ Phase 4: PR & CI Gate ] ────► Open PR with template; CI checks pass                 │
 │               │                                                                        │
-│  [ Phase 5: Commit & Push ] ───► Conventional commit + git push origin <feature-branch>│
+│  [ Phase 5: Manual Merge ] ────► User reviews & manually merges PR into main on GH     │
 │               │                                                                        │
-│  [ Phase 6: Edge Deploy ] ─────► npx wrangler deploy to Cloudflare Workers edge        │
+│  [ Phase 6: User Approval ] ───► AWAIT EXPLICIT DEPLOY REQUEST from user               │
 │               │                                                                        │
-│  [ Phase 7: Manual Merge ] ────► User reviews & manually merges branch into main on GH │
+│  [ Phase 7: Edge Deploy ] ─────► pnpm exec wrangler deploy from main                   │
 │                                                                                        │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -104,7 +104,7 @@ Once specifications are confirmed:
 
 During development, all changes must strictly adhere to the updated specifications and architectural non-negotiables (Svelte 5 Runes, Integer ZAR Cents, SAST timezone, private R2 assets).
 
-Before signaling completion, the code must satisfy all 4 mandatory quality gates:
+Before signaling completion, the code must satisfy all 5 mandatory quality gates:
 
 ```bash
 # 1. Static Type Checking & Svelte Verification
@@ -180,7 +180,7 @@ Deployments target the following production configuration:
 | **D1 Database Binding** | `DB` (`brickwork-db`)                           | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54`   |
 | **R2 Bucket Binding**   | `RECEIPTS_BUCKET` (`brickwork-receipts`)        | Private asset store with 5-year SARS retention |
 | **Workers AI Binding**  | `AI` (`@cf/meta/llama-3.2-11b-vision-instruct`) | Vision OCR extraction model                    |
-| **Compatibility Date**  | `2024-09-23`                                    | Node.js compatibility enabled                  |
+| **Compatibility Date**  | `2026-09-16`                                    | `nodejs_als` compatibility flag enabled        |
 
 ---
 
