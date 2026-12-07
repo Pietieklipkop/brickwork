@@ -80,7 +80,7 @@ When building or modifying any part of Brickwork, the following engineering rule
    - Never hardcode arbitrary hex colors, shadows, or margins. Use the design tokens defined in [`docs/DESIGN_TOKENS.md`](./docs/DESIGN_TOKENS.md) and DaisyUI themes, and `@lucide/svelte` for icons.
 7. **`pnpm`, Valibot & Cloudflare Edge Discipline:**
    - Use `pnpm` exclusively (never `npm`, `npx`, or `yarn`).
-   - Validate all Form Actions, query params, and API payloads with **Valibot** (`v.safeParse`), and access all runtime bindings/secrets via `event.platform.env` (with `["no_nodejs_compat", "no_nodejs_compat_v2", "nodejs_als"]` in `wrangler.jsonc`).
+   - Validate all Form Actions, query params, and API payloads with **Valibot** (`v.safeParse`), access all runtime bindings/secrets via `event.platform.env`, and use `["nodejs_compat"]` in `wrangler.jsonc` (for `better-auth` `node:crypto`; ban direct Node built-ins in `src/`).
 8. **Mandatory TOTP 2FA, Turnstile, Rate Limiting & SARS/ISMS Integrity:**
    - Enforce Mandatory TOTP 2FA (`twoFactor`), Turnstile + `RATE_LIMITER_AUTH`/`RATE_LIMITER_OCR` on public auth & `/api/extract`, `DB.batch()` atomicity, `FixedLengthStream` + `DigestStream('SHA-256')` receipt digests, and append-only ISMS `audit_log` entries.
 9. **End-to-End Traceability:**

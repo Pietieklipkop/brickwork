@@ -1,11 +1,11 @@
 /**
  * Personal Profile & Company Starter Seed Engine
- * Bootstraps initial personal profile, default categories, and default payment account.
- * Authority: docs/DATABASE_SCHEMA.md Section 5
+ * Bootstraps initial personal profile, default categories, and default payment account atomically via db.batch().
  */
 
 import { eq } from 'drizzle-orm';
 import type { AppDatabase } from './index';
+import { buildAuditLogInsert } from './audit';
 import { company, category, paymentAccount, user } from './schema';
 
 export interface StarterCategoryPreset {
@@ -31,8 +31,13 @@ export const BUSINESS_STARTER_CATEGORIES: StarterCategoryPreset[] = [
 	{ name: 'General Business Expenses', monthlyTargetCents: 250_000, colorHex: '#64748B' }
 ];
 
+function clampMonthStartDay(monthStartDay: number): number {
+	return Number.isFinite(monthStartDay) ? Math.min(Math.max(Math.trunc(monthStartDay), 1), 28) : 1;
+}
+
 /**
- * Bootstraps a new user's default Personal Profile with default categories and payment account.
+ * Bootstraps a new user's default Personal Profile atomically with default categories,
+ * default payment account, and ISMS audit_log entry.
  */
 export async function seedPersonalProfile(
 	db: AppDatabase,
@@ -40,48 +45,53 @@ export async function seedPersonalProfile(
 	monthStartDay: number = 1
 ): Promise<{ companyId: string }> {
 	const personalCompanyId = crypto.randomUUID();
+	const safeStartDay = clampMonthStartDay(monthStartDay);
 
-	// 1. Create Personal Company
-	await db.insert(company).values({
-		id: personalCompanyId,
-		ownerUserId: userId,
-		name: 'Personal',
-		isPersonal: true
-	});
-
-	// 2. Seed default categories
-	for (const cat of DEFAULT_STARTER_CATEGORIES) {
-		await db.insert(category).values({
+	await db.batch([
+		db.insert(company).values({
+			id: personalCompanyId,
+			ownerUserId: userId,
+			name: 'Personal',
+			isPersonal: true
+		}),
+		db.insert(category).values(
+			DEFAULT_STARTER_CATEGORIES.map((cat) => ({
+				id: crypto.randomUUID(),
+				companyId: personalCompanyId,
+				name: cat.name,
+				monthlyTargetCents: cat.monthlyTargetCents,
+				colorHex: cat.colorHex
+			}))
+		),
+		db.insert(paymentAccount).values({
 			id: crypto.randomUUID(),
 			companyId: personalCompanyId,
-			name: cat.name,
-			monthlyTargetCents: cat.monthlyTargetCents,
-			colorHex: cat.colorHex
-		});
-	}
-
-	// 3. Seed default payment account
-	await db.insert(paymentAccount).values({
-		id: crypto.randomUUID(),
-		companyId: personalCompanyId,
-		name: 'Default Card',
-		isDefault: true
-	});
-
-	// 4. Update user default company and start day
-	await db
-		.update(user)
-		.set({
-			defaultCompanyId: personalCompanyId,
-			monthStartDay: Math.min(Math.max(monthStartDay, 1), 28)
+			name: 'Default Card',
+			isDefault: true
+		}),
+		db
+			.update(user)
+			.set({
+				defaultCompanyId: personalCompanyId,
+				monthStartDay: safeStartDay
+			})
+			.where(eq(user.id, userId)),
+		buildAuditLogInsert(db, {
+			actorUserId: userId,
+			companyId: personalCompanyId,
+			action: 'COMPANY_CREATED',
+			targetType: 'company',
+			targetId: personalCompanyId,
+			metadata: { isPersonal: true, monthStartDay: safeStartDay }
 		})
-		.where(eq(user.id, userId));
+	]);
 
 	return { companyId: personalCompanyId };
 }
 
 /**
- * Bootstraps a new registered company entity with standard business categories
+ * Bootstraps a new registered Business entity atomically with standard business categories,
+ * default payment account, and ISMS audit_log entry.
  */
 export async function seedBusinessCompany(
 	db: AppDatabase,
@@ -90,29 +100,37 @@ export async function seedBusinessCompany(
 ): Promise<{ companyId: string }> {
 	const newCompanyId = crypto.randomUUID();
 
-	await db.insert(company).values({
-		id: newCompanyId,
-		ownerUserId: userId,
-		name: companyName,
-		isPersonal: false
-	});
-
-	for (const cat of BUSINESS_STARTER_CATEGORIES) {
-		await db.insert(category).values({
+	await db.batch([
+		db.insert(company).values({
+			id: newCompanyId,
+			ownerUserId: userId,
+			name: companyName,
+			isPersonal: false
+		}),
+		db.insert(category).values(
+			BUSINESS_STARTER_CATEGORIES.map((cat) => ({
+				id: crypto.randomUUID(),
+				companyId: newCompanyId,
+				name: cat.name,
+				monthlyTargetCents: cat.monthlyTargetCents,
+				colorHex: cat.colorHex
+			}))
+		),
+		db.insert(paymentAccount).values({
 			id: crypto.randomUUID(),
 			companyId: newCompanyId,
-			name: cat.name,
-			monthlyTargetCents: cat.monthlyTargetCents,
-			colorHex: cat.colorHex
-		});
-	}
-
-	await db.insert(paymentAccount).values({
-		id: crypto.randomUUID(),
-		companyId: newCompanyId,
-		name: 'Business Account',
-		isDefault: true
-	});
+			name: 'Business Account',
+			isDefault: true
+		}),
+		buildAuditLogInsert(db, {
+			actorUserId: userId,
+			companyId: newCompanyId,
+			action: 'COMPANY_CREATED',
+			targetType: 'company',
+			targetId: newCompanyId,
+			metadata: { isPersonal: false, name: companyName }
+		})
+	]);
 
 	return { companyId: newCompanyId };
 }

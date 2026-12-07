@@ -5,7 +5,10 @@ import type { AppAuth } from '$lib/server/auth';
 declare global {
 	namespace App {
 		interface Platform {
-			env: Env;
+			env: Env & {
+				BETTER_AUTH_SECRET?: string;
+				TURNSTILE_SECRET_KEY?: string;
+			};
 			ctx: ExecutionContext;
 			caches: CacheStorage;
 			cf?: IncomingRequestCfProperties;
@@ -21,6 +24,7 @@ declare global {
 				role?: 'main_member' | 'member';
 				defaultCompanyId?: string | null;
 				monthStartDay?: number;
+				twoFactorEnabled?: boolean;
 			} | null;
 			session: {
 				id: string;
