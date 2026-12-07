@@ -14,6 +14,19 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			csp: {
+				mode: 'auto',
+				directives: {
+					'default-src': ['self'],
+					'script-src': ['self', 'https://challenges.cloudflare.com'],
+					'frame-src': ['https://challenges.cloudflare.com'],
+					'img-src': ['self', 'data:', 'blob:'],
+					'style-src': ['self', 'unsafe-inline'],
+					'object-src': ['none'],
+					'frame-ancestors': ['none'],
+					'base-uri': ['self']
+				}
+			},
 			typescript: {
 				config: (config) => {
 					config.include.push('../drizzle.config.ts');

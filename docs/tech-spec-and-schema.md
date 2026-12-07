@@ -189,7 +189,10 @@ export const twoFactor = sqliteTable(
 		backupCodes: text('backup_codes').notNull(),
 		userId: text('user_id')
 			.notNull()
-			.references(() => user.id, { onDelete: 'cascade' })
+			.references(() => user.id, { onDelete: 'cascade' }),
+		verified: integer('verified', { mode: 'boolean' }).default(true).notNull(),
+		failedVerificationCount: integer('failed_verification_count').default(0).notNull(),
+		lockedUntil: integer('locked_until', { mode: 'timestamp_ms' })
 	},
 	(table) => [index('two_factor_userId_idx').on(table.userId)]
 );

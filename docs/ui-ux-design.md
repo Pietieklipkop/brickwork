@@ -169,7 +169,7 @@ All components strictly use Svelte 5 Runes (`$props()`, `$state()`, `$derived()`
 - `CameraViewfinder.svelte` + modular `CameraControls.svelte` / `ScannerOverlay.svelte`: `{ paused: boolean; oncapture: (payload: CapturePayload) => void; onfallback: (mode: 'upload' | 'manual') => void }`
 - `PreSaveBottomSheet.svelte`: `{ open: boolean; initialData: ExtractedReceipt; categories: Category[]; paymentAccounts: PaymentAccount[]; businessCompanies: Company[]; isPersonal: boolean; submitting: boolean; error?: string; onclose: () => void }`
 - `TopBar.svelte`, `CompanyDropdown.svelte`, `BottomTabBar.svelte`: Navigation shell (`>= 48x48px` touch targets).
-- `TurnstileWidget.svelte`: `{ siteKey: string; ontoken: (token: string) => void }`
+- `TurnstileWidget.svelte`: `{ siteKey: string; action: 'login' | 'register' | 'forgot-password' | 'reset-password'; resetKey?: number }` (renders hidden `cf-turnstile-response` input for Form Actions)
 - `ReceiptPreviewModal.svelte`: `{ open: boolean; receiptImageKey: string | null; ocrImageKey: string | null; onclose: () => void }`
 
 ---

@@ -8,6 +8,7 @@ declare global {
 			env: Env & {
 				BETTER_AUTH_SECRET?: string;
 				TURNSTILE_SECRET_KEY?: string;
+				PUBLIC_TURNSTILE_SITE_KEY?: string;
 			};
 			ctx: ExecutionContext;
 			caches: CacheStorage;
@@ -24,7 +25,7 @@ declare global {
 				role?: 'main_member' | 'member';
 				defaultCompanyId?: string | null;
 				monthStartDay?: number;
-				twoFactorEnabled?: boolean;
+				twoFactorEnabled?: boolean | null;
 			} | null;
 			session: {
 				id: string;
