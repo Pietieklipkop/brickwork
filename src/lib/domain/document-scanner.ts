@@ -10,6 +10,11 @@
  * Pure mathematical algorithms designed with zero external dependencies for 100% testability.
  */
 
+export const MAX_SCANNER_DIMENSION = 1600;
+export const MAX_SOURCE_DEWARP_DIMENSION = 2400;
+export const MAX_HULL_SEARCH_VERTICES = 20;
+export const MAX_UNWARP_PIXELS = 4_000_000;
+
 export interface Point {
 	x: number;
 	y: number;
@@ -133,6 +138,24 @@ export function isConvexQuad(quad: Quad): boolean {
  *   x = (a*u + b*v + c) / denom
  *   y = (d*u + e*v + f) / denom
  */
+export function fitWithinMaxDimension(
+	width: number,
+	height: number,
+	maxDim: number
+): { width: number; height: number } {
+	if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+		return { width: 1, height: 1 };
+	}
+	if (width <= maxDim && height <= maxDim) {
+		return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+	}
+	const scale = maxDim / Math.max(width, height);
+	return {
+		width: Math.max(1, Math.round(width * scale)),
+		height: Math.max(1, Math.round(height * scale))
+	};
+}
+
 export function computeHomographyCoefficients(quad: Quad): {
 	a: number;
 	b: number;
@@ -162,23 +185,9 @@ export function computeHomographyCoefficients(quad: Quad): {
 	const dy2 = y3 - y2;
 	const sy = y0 - y1 + y2 - y3;
 
-	// Pure affine case
-	if (Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) {
-		return {
-			a: x1 - x0,
-			b: x2 - x1,
-			c: x0,
-			d: y1 - y0,
-			e: y2 - y1,
-			f: y0,
-			g: 0,
-			h: 0
-		};
-	}
-
 	const det = dx1 * dy2 - dy1 * dx2;
-	if (Math.abs(det) < 1e-9) {
-		// Fallback to simple affine
+	if ((Math.abs(sx) < 1e-9 && Math.abs(sy) < 1e-9) || Math.abs(det) < 1e-9) {
+		// Pure affine or degenerate fallback
 		return {
 			a: x1 - x0,
 			b: x3 - x0,
@@ -215,18 +224,24 @@ export function sampleBilinearRGBA(
 	x: number,
 	y: number
 ): [number, number, number, number] {
-	if (x < 0) x = 0;
-	if (y < 0) y = 0;
-	if (x > srcWidth - 1) x = srcWidth - 1;
-	if (y > srcHeight - 1) y = srcHeight - 1;
+	if (srcWidth <= 0 || srcHeight <= 0 || src.length < srcWidth * srcHeight * 4) {
+		return [0, 0, 0, 255];
+	}
 
-	const x0 = Math.floor(x);
-	const y0 = Math.floor(y);
+	let sx = Number.isFinite(x) ? x : 0;
+	let sy = Number.isFinite(y) ? y : 0;
+	if (sx < 0) sx = 0;
+	if (sy < 0) sy = 0;
+	if (sx > srcWidth - 1) sx = srcWidth - 1;
+	if (sy > srcHeight - 1) sy = srcHeight - 1;
+
+	const x0 = Math.floor(sx);
+	const y0 = Math.floor(sy);
 	const x1 = Math.min(x0 + 1, srcWidth - 1);
 	const y1 = Math.min(y0 + 1, srcHeight - 1);
 
-	const wx = x - x0;
-	const wy = y - y0;
+	const wx = sx - x0;
+	const wy = sy - y0;
 	const w00 = (1 - wx) * (1 - wy);
 	const w10 = wx * (1 - wy);
 	const w01 = (1 - wx) * wy;
@@ -262,12 +277,32 @@ export function unwarpQuadRGBA(
 	targetWidth: number,
 	targetHeight: number
 ): Uint8ClampedArray {
+	if (
+		!Number.isInteger(srcWidth) ||
+		!Number.isInteger(srcHeight) ||
+		!Number.isInteger(targetWidth) ||
+		!Number.isInteger(targetHeight) ||
+		srcWidth <= 0 ||
+		srcHeight <= 0 ||
+		targetWidth <= 0 ||
+		targetHeight <= 0 ||
+		srcData.length < srcWidth * srcHeight * 4
+	) {
+		throw new Error('Invalid buffer or dimensions for dewarping');
+	}
+	if (targetWidth * targetHeight > MAX_UNWARP_PIXELS) {
+		throw new Error('Target unwarp resolution exceeds safe memory limit');
+	}
+
 	const dstData = new Uint8ClampedArray(targetWidth * targetHeight * 4);
 	const { a, b, c, d, e, f, g, h } = computeHomographyCoefficients(quad);
+	const [s0, s1, s2, s3] = quad;
 
 	let dstIdx = 0;
 	const invW = 1 / targetWidth;
 	const invH = 1 / targetHeight;
+	const maxSrcX = srcWidth - 1;
+	const maxSrcY = srcHeight - 1;
 
 	for (let y = 0; y < targetHeight; y++) {
 		const v = y * invH;
@@ -275,15 +310,64 @@ export function unwarpQuadRGBA(
 			const u = x * invW;
 
 			const denom = g * u + h * v + 1;
-			const srcX = (a * u + b * v + c) / denom;
-			const srcY = (d * u + e * v + f) / denom;
+			let srcX: number;
+			let srcY: number;
 
-			const [r, gVal, bVal, aVal] = sampleBilinearRGBA(srcData, srcWidth, srcHeight, srcX, srcY);
+			if (!Number.isFinite(denom) || Math.abs(denom) < 1e-6) {
+				// Bilinear affine fallback when perspective denominator nears singularity
+				srcX = (1 - u) * (1 - v) * s0.x + u * (1 - v) * s1.x + u * v * s2.x + (1 - u) * v * s3.x;
+				srcY = (1 - u) * (1 - v) * s0.y + u * (1 - v) * s1.y + u * v * s2.y + (1 - u) * v * s3.y;
+			} else {
+				srcX = (a * u + b * v + c) / denom;
+				srcY = (d * u + e * v + f) / denom;
+			}
 
-			dstData[dstIdx] = r;
-			dstData[dstIdx + 1] = gVal;
-			dstData[dstIdx + 2] = bVal;
-			dstData[dstIdx + 3] = aVal;
+			// Inline bilinear interpolation to avoid per-pixel tuple heap allocations
+			let sx = Number.isFinite(srcX) ? srcX : 0;
+			let sy = Number.isFinite(srcY) ? srcY : 0;
+			if (sx < 0) sx = 0;
+			else if (sx > maxSrcX) sx = maxSrcX;
+			if (sy < 0) sy = 0;
+			else if (sy > maxSrcY) sy = maxSrcY;
+
+			const x0 = Math.floor(sx);
+			const y0 = Math.floor(sy);
+			const x1 = x0 < maxSrcX ? x0 + 1 : maxSrcX;
+			const y1 = y0 < maxSrcY ? y0 + 1 : maxSrcY;
+
+			const wx = sx - x0;
+			const wy = sy - y0;
+			const w00 = (1 - wx) * (1 - wy);
+			const w10 = wx * (1 - wy);
+			const w01 = (1 - wx) * wy;
+			const w11 = wx * wy;
+
+			const idx00 = (y0 * srcWidth + x0) * 4;
+			const idx10 = (y0 * srcWidth + x1) * 4;
+			const idx01 = (y1 * srcWidth + x0) * 4;
+			const idx11 = (y1 * srcWidth + x1) * 4;
+
+			dstData[dstIdx] = Math.round(
+				srcData[idx00] * w00 + srcData[idx10] * w10 + srcData[idx01] * w01 + srcData[idx11] * w11
+			);
+			dstData[dstIdx + 1] = Math.round(
+				srcData[idx00 + 1] * w00 +
+					srcData[idx10 + 1] * w10 +
+					srcData[idx01 + 1] * w01 +
+					srcData[idx11 + 1] * w11
+			);
+			dstData[dstIdx + 2] = Math.round(
+				srcData[idx00 + 2] * w00 +
+					srcData[idx10 + 2] * w10 +
+					srcData[idx01 + 2] * w01 +
+					srcData[idx11 + 2] * w11
+			);
+			dstData[dstIdx + 3] = Math.round(
+				srcData[idx00 + 3] * w00 +
+					srcData[idx10 + 3] * w10 +
+					srcData[idx01 + 3] * w01 +
+					srcData[idx11 + 3] * w11
+			);
 			dstIdx += 4;
 		}
 	}
@@ -297,7 +381,7 @@ export function unwarpQuadRGBA(
  */
 export function calculateUnwarpedDimensions(
 	quad: Quad,
-	maxDimension = 1600
+	maxDimension = MAX_SCANNER_DIMENSION
 ): { width: number; height: number } {
 	const [s0, s1, s2, s3] = quad;
 
@@ -306,26 +390,17 @@ export function calculateUnwarpedDimensions(
 	const hLeft = distance(s0, s3);
 	const hRight = distance(s1, s2);
 
-	let w = Math.max(wTop, wBot);
-	let h = Math.max(hLeft, hRight);
+	const w = Math.max(wTop, wBot);
+	const h = Math.max(hLeft, hRight);
 
-	if (w <= 0 || h <= 0) {
+	if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
 		return { width: 400, height: 600 };
 	}
 
-	if (w > maxDimension || h > maxDimension) {
-		if (w > h) {
-			h = Math.round((h * maxDimension) / w);
-			w = maxDimension;
-		} else {
-			w = Math.round((w * maxDimension) / h);
-			h = maxDimension;
-		}
-	}
-
+	const fitted = fitWithinMaxDimension(w, h, maxDimension);
 	return {
-		width: Math.max(64, Math.round(w)),
-		height: Math.max(64, Math.round(h))
+		width: Math.max(64, fitted.width),
+		height: Math.max(64, fitted.height)
 	};
 }
 
@@ -348,14 +423,13 @@ export function calculateOtsuThreshold(gray: Uint8Array): number {
 
 	let sumB = 0;
 	let wB = 0;
-	let wF = 0;
 	let maxVariance = 0;
 	let threshold = 128;
 
 	for (let t = 0; t < 256; t++) {
 		wB += histogram[t];
 		if (wB === 0) continue;
-		wF = total - wB;
+		const wF = total - wB;
 		if (wF === 0) break;
 
 		sumB += t * histogram[t];
@@ -389,14 +463,11 @@ export function ramerDouglasPeucker(points: Point[], epsilon: number): Point[] {
 
 	for (let i = 1; i < end; i++) {
 		const p = points[i];
-		let d = 0;
-		if (lineDist < 1e-6) {
-			d = distance(p, p1);
-		} else {
-			// Perpendicular distance from p to line (p1, p2)
-			const num = Math.abs((p2.y - p1.y) * p.x - (p2.x - p1.x) * p.y + p2.x * p1.y - p2.y * p1.x);
-			d = num / lineDist;
-		}
+		const d =
+			lineDist < 1e-6
+				? distance(p, p1)
+				: Math.abs((p2.y - p1.y) * p.x - (p2.x - p1.x) * p.y + p2.x * p1.y - p2.y * p1.x) /
+					lineDist;
 
 		if (d > dmax) {
 			index = i;
@@ -464,7 +535,7 @@ export function findMaxAreaQuadFromHull(hull: Point[]): Quad | null {
 		return isConvexQuad(q) ? q : null;
 	}
 
-	// Simplify slightly with RDP if hull has more than 16 points to keep combinatorial search fast (< 0.2ms)
+	// Simplify with RDP and cap hull search vertices to bound CPU cost (< 0.5ms)
 	let candidatePoints = hull;
 	if (candidatePoints.length > 16) {
 		let perimeter = 0;
@@ -475,6 +546,15 @@ export function findMaxAreaQuadFromHull(hull: Point[]): Quad | null {
 		if (simplified.length >= 4) {
 			candidatePoints = simplified;
 		}
+	}
+
+	if (candidatePoints.length > MAX_HULL_SEARCH_VERTICES) {
+		const sampled: Point[] = [];
+		const stride = candidatePoints.length / MAX_HULL_SEARCH_VERTICES;
+		for (let i = 0; i < MAX_HULL_SEARCH_VERTICES; i++) {
+			sampled.push(candidatePoints[Math.floor(i * stride)]);
+		}
+		candidatePoints = sampled;
 	}
 
 	const n = candidatePoints.length;
@@ -644,7 +724,7 @@ export function dewarpQuadCanvas(
 	source: HTMLCanvasElement | HTMLVideoElement | HTMLImageElement,
 	quad: Quad,
 	isNormalized = true,
-	maxDimension = 1600
+	maxDimension = MAX_SCANNER_DIMENSION
 ): HTMLCanvasElement {
 	let srcWidth = 0;
 	let srcHeight = 0;
@@ -664,42 +744,72 @@ export function dewarpQuadCanvas(
 		throw new Error('Invalid source dimensions for dewarping');
 	}
 
-	const pixelQuad: Quad = isNormalized ? denormalizeQuad(quad, srcWidth, srcHeight) : quad;
+	// Bound source rasterization memory on high-MP mobile cameras
+	const sourceScale =
+		Math.max(srcWidth, srcHeight) > MAX_SOURCE_DEWARP_DIMENSION
+			? MAX_SOURCE_DEWARP_DIMENSION / Math.max(srcWidth, srcHeight)
+			: 1;
+	const workWidth = Math.max(1, Math.round(srcWidth * sourceScale));
+	const workHeight = Math.max(1, Math.round(srcHeight * sourceScale));
+
+	const pixelQuad: Quad = isNormalized
+		? denormalizeQuad(quad, workWidth, workHeight)
+		: [
+				{ x: quad[0].x * sourceScale, y: quad[0].y * sourceScale },
+				{ x: quad[1].x * sourceScale, y: quad[1].y * sourceScale },
+				{ x: quad[2].x * sourceScale, y: quad[2].y * sourceScale },
+				{ x: quad[3].x * sourceScale, y: quad[3].y * sourceScale }
+			];
+
 	const { width: targetWidth, height: targetHeight } = calculateUnwarpedDimensions(
 		pixelQuad,
 		maxDimension
 	);
 
-	// Get source RGBA data
-	const tempCanvas = document.createElement('canvas');
-	tempCanvas.width = srcWidth;
-	tempCanvas.height = srcHeight;
-	const tempCtx = tempCanvas.getContext('2d');
-	if (!tempCtx) throw new Error('Could not create 2D canvas context');
-
-	tempCtx.drawImage(source, 0, 0, srcWidth, srcHeight);
-	const srcImageData = tempCtx.getImageData(0, 0, srcWidth, srcHeight);
-
-	// Perform 4-point homography projective unwarp
-	const unwarpedData = unwarpQuadRGBA(
-		srcImageData.data,
-		srcWidth,
-		srcHeight,
-		pixelQuad,
-		targetWidth,
-		targetHeight
-	);
-
-	// Create output canvas
 	const outputCanvas = document.createElement('canvas');
 	outputCanvas.width = targetWidth;
 	outputCanvas.height = targetHeight;
 	const outCtx = outputCanvas.getContext('2d');
 	if (!outCtx) throw new Error('Could not create output canvas context');
 
-	const outImageData = outCtx.createImageData(targetWidth, targetHeight);
-	outImageData.data.set(unwarpedData);
-	outCtx.putImageData(outImageData, 0, 0);
+	// Fallback to bounding-box crop if quad is non-convex/degenerate
+	if (!isConvexQuad(pixelQuad)) {
+		const xs = pixelQuad.map((p) => p.x / sourceScale);
+		const ys = pixelQuad.map((p) => p.y / sourceScale);
+		const sx = Math.max(0, Math.min(...xs));
+		const sy = Math.max(0, Math.min(...ys));
+		const sw = Math.max(1, Math.min(srcWidth - sx, Math.max(...xs) - sx));
+		const sh = Math.max(1, Math.min(srcHeight - sy, Math.max(...ys) - sy));
+		outCtx.drawImage(source, sx, sy, sw, sh, 0, 0, targetWidth, targetHeight);
+		return outputCanvas;
+	}
+
+	const tempCanvas = document.createElement('canvas');
+	tempCanvas.width = workWidth;
+	tempCanvas.height = workHeight;
+	try {
+		const tempCtx = tempCanvas.getContext('2d');
+		if (!tempCtx) throw new Error('Could not create 2D canvas context');
+
+		tempCtx.drawImage(source, 0, 0, workWidth, workHeight);
+		const srcImageData = tempCtx.getImageData(0, 0, workWidth, workHeight);
+
+		const unwarpedData = unwarpQuadRGBA(
+			srcImageData.data,
+			workWidth,
+			workHeight,
+			pixelQuad,
+			targetWidth,
+			targetHeight
+		);
+
+		const outImageData = outCtx.createImageData(targetWidth, targetHeight);
+		outImageData.data.set(unwarpedData);
+		outCtx.putImageData(outImageData, 0, 0);
+	} finally {
+		tempCanvas.width = 0;
+		tempCanvas.height = 0;
+	}
 
 	return outputCanvas;
 }

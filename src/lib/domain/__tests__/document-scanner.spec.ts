@@ -338,4 +338,64 @@ describe('Document Scanner & Homography Dewarping', () => {
 			expect(isConvexQuad(detected)).toBe(true);
 		}
 	});
+
+	it('bounds CPU on large 60-vertex hulls and guards degenerate unwarp/sample inputs (TEST-US-008)', () => {
+		const circleHull: Point[] = Array.from({ length: 60 }, (_, idx) => {
+			const angle = (idx / 60) * Math.PI * 2;
+			return {
+				x: 500 + Math.cos(angle) * 400,
+				y: 500 + Math.sin(angle) * 400
+			};
+		});
+
+		const quad = findMaxAreaQuadFromHull(circleHull);
+		expect(quad).not.toBeNull();
+		if (quad) {
+			expect(isConvexQuad(quad)).toBe(true);
+		}
+
+		expect(sampleBilinearRGBA(new Uint8ClampedArray(0), 10, 10, 0, 0)).toEqual([0, 0, 0, 255]);
+		expect(
+			sampleBilinearRGBA(
+				new Uint8ClampedArray(4).fill(42),
+				1,
+				1,
+				Number.NaN,
+				Number.POSITIVE_INFINITY
+			)
+		).toEqual([42, 42, 42, 42]);
+
+		const src = new Uint8ClampedArray(16 * 16 * 4).fill(200);
+		const unwarped = unwarpQuadRGBA(
+			src,
+			16,
+			16,
+			[
+				{ x: 0, y: 0 },
+				{ x: 15, y: 0 },
+				{ x: 0, y: 0 },
+				{ x: 0, y: 15 }
+			],
+			8,
+			8
+		);
+		expect(unwarped.length).toBe(8 * 8 * 4);
+		expect(Number.isFinite(unwarped[0])).toBe(true);
+
+		expect(() =>
+			unwarpQuadRGBA(
+				src,
+				16,
+				16,
+				[
+					{ x: 0, y: 0 },
+					{ x: 15, y: 0 },
+					{ x: 15, y: 15 },
+					{ x: 0, y: 15 }
+				],
+				Number.NaN,
+				8
+			)
+		).toThrow();
+	});
 });
