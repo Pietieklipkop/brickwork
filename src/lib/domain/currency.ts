@@ -9,7 +9,7 @@
  * Example: 34950 -> "R 349.50"
  */
 export function formatZAR(cents: number): string {
-	if (!Number.isFinite(cents) || isNaN(cents)) {
+	if (!Number.isFinite(cents)) {
 		return 'R 0.00';
 	}
 	const isNegative = cents < 0;
@@ -33,12 +33,17 @@ export function formatZAR(cents: number): string {
  * Example: 1540000 -> "R 15.4k", 45000 -> "R 450"
  */
 export function formatZARCompact(cents: number): string {
-	const rands = Math.round(cents / 100);
-	if (Math.abs(rands) >= 1_000_000) {
-		return `R ${(rands / 1_000_000).toFixed(1)}M`;
+	if (!Number.isFinite(cents)) {
+		return 'R 0';
 	}
-	if (Math.abs(rands) >= 10_000) {
-		return `R ${(rands / 1_000).toFixed(0)}k`;
+	const isNegative = cents < 0;
+	const absRands = Math.round(Math.abs(cents) / 100);
+	const sign = isNegative && absRands > 0 ? '-' : '';
+	if (absRands >= 1_000_000) {
+		return `${sign}R ${(absRands / 1_000_000).toFixed(1)}M`;
+	}
+	if (absRands >= 10_000) {
+		return `${sign}R ${(absRands / 1_000).toFixed(0)}k`;
 	}
 	return formatZAR(cents).replace(/\.00$/, '');
 }
@@ -50,15 +55,17 @@ export function formatZARCompact(cents: number): string {
 export function parseDecimalStringToCents(input: string | number | null | undefined): number {
 	if (input === null || input === undefined) return 0;
 	if (typeof input === 'number') {
-		if (!Number.isFinite(input) || isNaN(input)) return 0;
-		return Math.round(input * 100);
+		if (!Number.isFinite(input)) return 0;
+		const rounded = Math.round(input * 100);
+		return Number.isSafeInteger(rounded) ? rounded : 0;
 	}
 
-	const cleaned = input.trim().replace(/^R\s?/, '').replace(/\s+/g, '');
-	if (!cleaned) return 0;
+	const compact = input.trim().replace(/\s+/g, '');
+	if (!compact) return 0;
 
-	const isNegative = cleaned.startsWith('-');
-	const positiveStr = isNegative ? cleaned.slice(1) : cleaned;
+	const isNegative = compact.startsWith('-') || /^R-/i.test(compact);
+	const positiveStr = compact.replace(/^-?R?-?/i, '');
+	if (!positiveStr) return 0;
 
 	// Disambiguate thousands separators (e.g. "1,234.50", "1.234,50", "1,234") vs decimal separator ("349,50")
 	const hasComma = positiveStr.includes(',');
@@ -82,12 +89,15 @@ export function parseDecimalStringToCents(input: string | number | null | undefi
 		const randsOnly = parseInt(normalized.replace(/[^\d]/g, ''), 10);
 		if (isNaN(randsOnly)) return 0;
 		const totalCents = randsOnly * 100;
+		if (!Number.isSafeInteger(totalCents)) return 0;
 		return isNegative ? -totalCents : totalCents;
 	}
 
 	const parts = normalized.split('.');
-	const randsPart = parseInt(parts[0].replace(/[^\d]/g, '') || '0', 10);
-	const centsPartStr = (parts[1] || '').replace(/[^\d]/g, '');
+	const integerSegments = parts.length > 2 ? parts.slice(0, -1).join('') : parts[0];
+	const decimalSegment = parts.length > 2 ? parts[parts.length - 1] : parts[1] || '';
+	const randsPart = parseInt(integerSegments.replace(/[^\d]/g, '') || '0', 10);
+	const centsPartStr = decimalSegment.replace(/[^\d]/g, '');
 
 	// Ensure 2-digit cents precision (e.g. "5" -> 50, "50" -> 50, "505" -> 51)
 	let centsPart = 0;
@@ -103,6 +113,7 @@ export function parseDecimalStringToCents(input: string | number | null | undefi
 	}
 
 	const totalCents = randsPart * 100 + centsPart;
+	if (!Number.isSafeInteger(totalCents)) return 0;
 	return isNegative ? -totalCents : totalCents;
 }
 
@@ -114,7 +125,7 @@ export function parseDecimalStringToCents(input: string | number | null | undefi
  * typing "34950" -> 34950 cents (R 349.50)
  */
 export function parseKeypadToCents(rawDigits: string): number {
-	const clean = rawDigits.replace(/[^\d]/g, '');
+	const clean = rawDigits.replace(/[^\d]/g, '').slice(0, 15);
 	if (!clean) return 0;
 	return parseInt(clean, 10);
 }
@@ -133,8 +144,8 @@ export type BudgetStatus = 'normal' | 'warning' | 'exceeded';
 
 /**
  * Evaluates budget threshold status:
- * - normal: <= 80%
- * - warning: > 80% and <= 100%
+ * - normal: < 80%
+ * - warning: >= 80% and <= 100%
  * - exceeded: > 100%
  */
 export function getBudgetStatus(spentCents: number, targetCents: number): BudgetStatus {

@@ -4,6 +4,7 @@ import {
 	normalizeDate,
 	suggestCategory,
 	sanitizeExtractedReceipt,
+	suggestPaymentAccount,
 	buildExtractionPrompt
 } from '../extraction';
 
@@ -211,6 +212,58 @@ Here is the extracted information from the receipt:
 			expect(prompt).toContain('Assign an appropriate spending category');
 			expect(prompt).toContain('TOTAL DUE');
 			expect(prompt).toContain('card_digits');
+		});
+	});
+
+	describe('Security & Boundary Hardening (TEST-US-010, TEST-US-027)', () => {
+		it('redacts full card PANs to last 4 digits, clamps negative amounts, and truncates rawJson', () => {
+			const hugeRaw = JSON.stringify({
+				vendor_name: 'Woolworths',
+				amount: -45.5,
+				transaction_date: '2026-02-31',
+				card_digits: '9710084035851357',
+				padding: 'x'.repeat(9000)
+			});
+
+			const sanitized = sanitizeExtractedReceipt(hugeRaw, []);
+			expect(sanitized.amountCents).toBe(0);
+			expect(sanitized.detectedCardDigits).toBe('1357');
+			expect(sanitized.rawJson).not.toContain('9710084035851357');
+			expect(sanitized.rawJson).toContain('****1357');
+			expect(sanitized.transactionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+			expect(sanitized.transactionDate).not.toBe('2026-02-31');
+			expect((sanitized.rawJson || '').length).toBeLessThanOrEqual(8192);
+		});
+
+		it('falls back to SAST today on invalid DD/MM/YYYY dates and parses SA slip formats', () => {
+			const invalid = sanitizeExtractedReceipt({
+				vendor_name: 'Checkers',
+				amount: 120,
+				transaction_date: '32/13/2026'
+			});
+			expect(invalid.transactionDate).not.toBe('2026-13-32');
+
+			const shortYear = sanitizeExtractedReceipt({
+				vendor_name: 'Woolworths',
+				amount: 50,
+				transaction_date: '05/09/25'
+			});
+			expect(shortYear.transactionDate).toBe('2025-09-05');
+
+			const monthName = sanitizeExtractedReceipt({
+				vendor_name: 'Spar',
+				amount: 75,
+				transaction_date: 'Dec 01, 2025'
+			});
+			expect(monthName.transactionDate).toBe('2025-12-01');
+		});
+
+		it('matches payment accounts strictly on last 4 digits without PAN substring false positives', () => {
+			const matched = suggestPaymentAccount('971008551357', null, [
+				{ id: 'acc-wrong', name: 'Wrong Card', cardNumber: '0855' },
+				{ id: 'acc-right', name: 'Right Card', cardNumber: '1357' }
+			]);
+			expect(matched).toBe('acc-right');
 		});
 	});
 });

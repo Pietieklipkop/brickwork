@@ -121,4 +121,21 @@ describe('Currency Domain Engine', () => {
 			expect(getBudgetStatus(150000, 100000)).toBe('exceeded');
 		});
 	});
+
+	describe('Edge-case & Overflow Hardening (TEST-US-007, TEST-US-019)', () => {
+		it('handles negative and non-finite inputs in formatZARCompact', () => {
+			expect(formatZARCompact(Number.NaN)).toBe('R 0');
+			expect(formatZARCompact(Number.POSITIVE_INFINITY)).toBe('R 0');
+			expect(formatZARCompact(-1500000)).toBe('-R 15k');
+			expect(formatZARCompact(-250000000)).toBe('-R 2.5M');
+		});
+
+		it('parses negative Rand strings regardless of sign placement and caps keypad overflow', () => {
+			expect(parseDecimalStringToCents('-R 349.50')).toBe(-34950);
+			expect(parseDecimalStringToCents('R -349.50')).toBe(-34950);
+			expect(parseDecimalStringToCents('1.234.56')).toBe(123456);
+			expect(parseDecimalStringToCents('99999999999999999999')).toBe(0);
+			expect(parseKeypadToCents('99999999999999999999')).toBe(999999999999999);
+		});
+	});
 });

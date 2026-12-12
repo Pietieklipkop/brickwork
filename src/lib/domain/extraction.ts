@@ -5,7 +5,7 @@
  */
 
 import { parseDecimalStringToCents } from './currency';
-import { formatSastIsoDate } from './billing';
+import { formatSastIsoDate, isValidIsoDate } from './billing';
 
 export interface ExtractedReceiptData {
 	vendorName: string;
@@ -53,10 +53,10 @@ Analyze this receipt image and extract the following:
    - CRITICAL: Distinguish the grand total from the subtotal, 15% VAT breakdown, cash tendered, change, and promotional savings.
    - Look for the primary final total line, labeled "TOTAL DUE", "BALANCE DUE", "TOTAL", "AMOUNT DUE", "CARD SALE", "ELECTRONIC PAYMENT", "CASHLESS", "MASTERCARD", "VISA", or the bottom-most grand total.
    - Double check dot-matrix thermal digits carefully: distinguish 9 from 5, 8 from 0, 3 from 8, 1 from 7.
-3. "transaction_date": The transaction date in YYYY-MM-DD format. Look for dates in DD/MM/YYYY, DD-MM-YYYY, or Mon DD, YYYY format near the receipt header or register info. Note: The current year is ${currentYear} (verify 2026 vs 2020).
+3. "transaction_date": The transaction date in YYYY-MM-DD format. Look for dates in DD/MM/YYYY, DD-MM-YYYY, or Mon DD, YYYY format near the receipt header or register info. Note: The current year is ${currentYear}.
 4. "suggested_category": ${categoryDirective}
 5. "payment_method": Payment type used if visible, e.g. "Credit Card", "Debit Card", "Visa Credit", "Mastercard", "Cash", "EFT", or null.
-6. "card_digits": Any payment card number or last 4 digits visible on the slip (e.g. "0855", "5851", "1357", "9710084035851357", or masked digits like "**** 0855"), or null if cash or not shown.
+6. "card_digits": Only the last 4 digits of any payment card visible on the slip (e.g. "0855", "5851", "1357"), or null if cash or not shown. Never output full card numbers.
 
 Output valid JSON only with keys: vendor_name, amount, transaction_date, suggested_category, payment_method, card_digits.
 Example JSON:
@@ -168,9 +168,9 @@ export function cleanVendorName(raw: string): string {
 
 	// Remove common South African till slip noise headers
 	const noiseHeaders = [
-		/^TAX\s+INVOICE\s*[:\-]?\s*/i,
-		/^CASH\s+SLIP\s*[:\-]?\s*/i,
-		/^RECEIPT\s*[:\-]?\s*/i,
+		/^TAX\s+INVOICE\s*[:-]?\s*/i,
+		/^CASH\s+SLIP\s*[:-]?\s*/i,
+		/^RECEIPT\s*[:-]?\s*/i,
 		/^WELCOME\s+TO\s+/i,
 		/^THANK\s+YOU\s+FOR\s+SHOPPING\s+AT\s+/i
 	];
@@ -181,10 +181,10 @@ export function cleanVendorName(raw: string): string {
 
 	// Remove legal entities and suffixes (e.g. (Pty) Ltd, PTY LTD, CC, Ltd)
 	name = name
-		.replace(/[\(\[\{]/g, ' ')
-		.replace(/[\)\]\}]/g, ' ')
+		.replace(/[([{]/g, ' ')
+		.replace(/[)\]}]/g, ' ')
 		.replace(/\s+(pty\s*ltd|pyl\s*ltd|proprietary\s*limited|ltd|cc)\b.*$/i, '')
-		.replace(/[^\w\s&'\-]/g, ' ')
+		.replace(/[^\w\s&'-]/g, ' ')
 		.replace(/\s+/g, ' ')
 		.trim();
 
@@ -197,8 +197,28 @@ export function cleanVendorName(raw: string): string {
 		.join(' ');
 }
 
+const MONTH_MAP: Record<string, string> = {
+	jan: '01',
+	feb: '02',
+	mar: '03',
+	apr: '04',
+	may: '05',
+	jun: '06',
+	jul: '07',
+	aug: '08',
+	sep: '09',
+	oct: '10',
+	nov: '11',
+	dec: '12'
+};
+
+function clampToToday(iso: string, today: string): string {
+	if (!isValidIsoDate(iso)) return today;
+	return iso > today ? today : iso;
+}
+
 /**
- * Validates and normalizes date strings to ISO YYYY-MM-DD
+ * Validates and normalizes date strings to ISO YYYY-MM-DD without timezone drift.
  */
 export function normalizeDate(dateStr: string | null | undefined): string {
 	const today = formatSastIsoDate();
@@ -206,39 +226,77 @@ export function normalizeDate(dateStr: string | null | undefined): string {
 
 	const trimmed = dateStr.trim();
 
-	// Check standard YYYY-MM-DD
-	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-		// Prevent future dates beyond today
-		return trimmed > today ? today : trimmed;
+	// YYYY-MM-DD or YYYY/MM/DD (with optional trailing timestamp)
+	const ymdMatch = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s].*)?$/);
+	if (ymdMatch) {
+		const iso = `${ymdMatch[1]}-${ymdMatch[2].padStart(2, '0')}-${ymdMatch[3].padStart(2, '0')}`;
+		return clampToToday(iso, today);
 	}
 
-	// Try DD/MM/YYYY or DD-MM-YYYY
-	const dmyMatch = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+	// DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
+	const dmyMatch = trimmed.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})(?:\s.*)?$/);
 	if (dmyMatch) {
 		const day = dmyMatch[1].padStart(2, '0');
 		const month = dmyMatch[2].padStart(2, '0');
-		const year = dmyMatch[3];
-		const parsedIso = `${year}-${month}-${day}`;
-		return parsedIso > today ? today : parsedIso;
+		const year = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+		return clampToToday(`${year}-${month}-${day}`, today);
 	}
 
-	// Attempt standard Date parse
-	const timestamp = Date.parse(trimmed);
-	if (!isNaN(timestamp)) {
-		const parsed = new Date(timestamp);
-		const parsedIso = parsed.toISOString().split('T')[0];
-		return parsedIso > today ? today : parsedIso;
+	// "Mon DD, YYYY" or "DD Mon YYYY"
+	const monFirst = trimmed.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
+	if (monFirst) {
+		const month = MONTH_MAP[monFirst[1].slice(0, 3).toLowerCase()];
+		if (month) {
+			return clampToToday(`${monFirst[3]}-${month}-${monFirst[2].padStart(2, '0')}`, today);
+		}
+	}
+
+	const dayFirst = trimmed.match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
+	if (dayFirst) {
+		const month = MONTH_MAP[dayFirst[2].slice(0, 3).toLowerCase()];
+		if (month) {
+			return clampToToday(`${dayFirst[3]}-${month}-${dayFirst[1].padStart(2, '0')}`, today);
+		}
 	}
 
 	return today;
 }
 
 /**
- * Matches a vendor name against available user categories using fuzzy keyword heuristics
+ * Matches a vendor name (and optional model category hint) against available user categories.
  */
-export function suggestCategory(vendorName: string, categories: CategoryOption[]): string | null {
-	if (!categories || categories.length === 0 || !vendorName) return null;
+export function suggestCategory(
+	vendorName: string,
+	categories: CategoryOption[],
+	modelCategoryHint?: string | null
+): string | null {
+	if (!categories || categories.length === 0) return null;
 
+	if (modelCategoryHint && typeof modelCategoryHint === 'string') {
+		const cleanModelCat = modelCategoryHint.toLowerCase().trim();
+		const directMatch = categories.find((c) => {
+			const catName = c.name.toLowerCase();
+			return (
+				catName === cleanModelCat ||
+				catName.includes(cleanModelCat) ||
+				cleanModelCat.includes(catName)
+			);
+		});
+		if (directMatch) return directMatch.id;
+
+		const tokens = cleanModelCat
+			.split(/[\s&/,-]+/)
+			.filter((t) => t.length > 3 && !['general', 'other', 'misc'].includes(t));
+		if (tokens.length > 0) {
+			const tokenMatch = categories.find((c) => {
+				const catName = c.name.toLowerCase();
+				return tokens.some((token) => catName.includes(token));
+			});
+			if (tokenMatch) return tokenMatch.id;
+		}
+	}
+
+	if (!vendorName) return null;
 	const lowerVendor = vendorName.toLowerCase();
 
 	// 1. Check known South African merchant keywords
@@ -266,8 +324,19 @@ export function suggestCategory(vendorName: string, categories: CategoryOption[]
 	return categories[0]?.id || null;
 }
 
+const ACCOUNT_MATCH_KEYWORDS = [
+	'credit',
+	'debit',
+	'visa',
+	'fnb',
+	'capitec',
+	'standard',
+	'nedbank',
+	'absa'
+];
+
 /**
- * Matches detected receipt payment info (card digits, payment type) to available company payment accounts.
+ * Matches detected receipt payment info (last 4 card digits, payment type) to available payment accounts.
  */
 export function suggestPaymentAccount(
 	detectedCardDigits: string | null | undefined,
@@ -276,7 +345,7 @@ export function suggestPaymentAccount(
 ): string | null {
 	if (!accounts || accounts.length === 0) return null;
 
-	// 1. Direct match on card digits / number
+	// 1. Strict last-4 match on card digits
 	if (detectedCardDigits) {
 		const cleanDigits = detectedCardDigits.replace(/\D/g, '');
 		if (cleanDigits.length >= 4) {
@@ -284,16 +353,7 @@ export function suggestPaymentAccount(
 			for (const acc of accounts) {
 				if (acc.cardNumber) {
 					const cleanAccDigits = acc.cardNumber.replace(/\D/g, '');
-					if (cleanAccDigits.length >= 4) {
-						const accLast4 = cleanAccDigits.slice(-4);
-						if (
-							accLast4 === last4 ||
-							cleanAccDigits.includes(cleanDigits) ||
-							cleanDigits.includes(cleanAccDigits)
-						) {
-							return acc.id;
-						}
-					} else if (cleanAccDigits === cleanDigits || cleanDigits.endsWith(cleanAccDigits)) {
+					if (cleanAccDigits.length >= 4 && cleanAccDigits.slice(-4) === last4) {
 						return acc.id;
 					}
 				}
@@ -302,23 +362,18 @@ export function suggestPaymentAccount(
 	}
 
 	// 2. Text heuristics against account name and card brand/method
-	const paymentText = `${paymentMethod || ''} ${detectedCardDigits || ''}`.toLowerCase();
-	if (paymentText.trim()) {
+	const paymentText = `${paymentMethod || ''} ${detectedCardDigits || ''}`.toLowerCase().trim();
+	if (paymentText) {
 		for (const acc of accounts) {
 			const accName = acc.name.toLowerCase();
+			if (ACCOUNT_MATCH_KEYWORDS.some((kw) => accName.includes(kw) && paymentText.includes(kw))) {
+				return acc.id;
+			}
 			if (
-				(accName.includes('credit') && paymentText.includes('credit')) ||
-				(accName.includes('debit') && paymentText.includes('debit')) ||
-				(accName.includes('visa') && paymentText.includes('visa')) ||
-				(accName.includes('mastercard') &&
-					(paymentText.includes('mastercard') ||
-						paymentText.includes('master card') ||
-						paymentText.includes('mc'))) ||
-				(accName.includes('fnb') && paymentText.includes('fnb')) ||
-				(accName.includes('capitec') && paymentText.includes('capitec')) ||
-				(accName.includes('standard') && paymentText.includes('standard')) ||
-				(accName.includes('nedbank') && paymentText.includes('nedbank')) ||
-				(accName.includes('absa') && paymentText.includes('absa'))
+				accName.includes('mastercard') &&
+				(paymentText.includes('mastercard') ||
+					paymentText.includes('master card') ||
+					paymentText.includes('mc'))
 			) {
 				return acc.id;
 			}
@@ -331,40 +386,38 @@ export function suggestPaymentAccount(
 /**
  * Parses key-value pairs from conversational Markdown when the vision model omits JSON fences
  */
-export function parseMarkdownReceiptFallback(text: string): Record<string, any> {
-	const result: Record<string, any> = {};
+export function parseMarkdownReceiptFallback(text: string): Record<string, unknown> {
+	const result: Record<string, unknown> = {};
 
 	for (const rawLine of text.split('\n')) {
 		const cleanLine = rawLine
-			.replace(/[\*#_`]/g, ' ')
+			.replace(/[*#_`]/g, ' ')
 			.replace(/\s+/g, ' ')
 			.trim();
 		if (!cleanLine) continue;
 
 		// Vendor Name
-		const vendorMatch = cleanLine.match(/^(?:vendor(?:\s*name)?|merchant)\s*[:\-]\s*(.+)$/i);
+		const vendorMatch = cleanLine.match(/^(?:vendor(?:\s*name)?|merchant)\s*[:-]\s*(.+)$/i);
 		if (vendorMatch && !result.vendor_name) result.vendor_name = vendorMatch[1].trim();
 
 		// Amount / Grand Total
 		const amountMatch = cleanLine.match(
-			/^(?:amount|total(?:\s*due)?|balance(?:\s*due)?|grand\s*total|card\s*sale|electronic\s*payment)\s*[:\-]?\s*(?:R\s*)?([0-9.,]+)$/i
+			/^(?:amount|total(?:\s*due)?|balance(?:\s*due)?|grand\s*total|card\s*sale|electronic\s*payment)\s*[:-]?\s*(?:R\s*)?([0-9.,]+)$/i
 		);
 		if (amountMatch && !result.amount) result.amount = amountMatch[1].trim();
 
 		// Transaction Date
 		const dateMatch = cleanLine.match(
-			/^(?:transaction\s*date|date|receipt\s*date)\s*[:\-]\s*(.+)$/i
+			/^(?:transaction\s*date|date|receipt\s*date)\s*[:-]\s*(.+)$/i
 		);
 		if (dateMatch && !result.transaction_date) result.transaction_date = dateMatch[1].trim();
 
 		// Suggested Category
-		const catMatch = cleanLine.match(/^(?:suggested\s*category|category)\s*[:\-]\s*(.+)$/i);
+		const catMatch = cleanLine.match(/^(?:suggested\s*category|category)\s*[:-]\s*(.+)$/i);
 		if (catMatch && !result.suggested_category) result.suggested_category = catMatch[1].trim();
 
 		// Payment Method
-		const payMatch = cleanLine.match(
-			/^(?:payment\s*method|payment\s*type|tender)\s*[:\-]\s*(.+)$/i
-		);
+		const payMatch = cleanLine.match(/^(?:payment\s*method|payment\s*type|tender)\s*[:-]\s*(.+)$/i);
 		if (payMatch && !result.payment_method) result.payment_method = payMatch[1].trim();
 
 		// Card Number / Digits
@@ -377,111 +430,106 @@ export function parseMarkdownReceiptFallback(text: string): Record<string, any> 
 	return result;
 }
 
-/**
- * Cleans, validates, and enhances raw JSON from Workers AI vision model
- */
-export function sanitizeExtractedReceipt(
-	raw: any,
-	categories: CategoryOption[] = [],
-	paymentAccounts: PaymentAccountOption[] = []
-): ExtractedReceiptData {
-	let parsed: Record<string, any> = {};
-
+function parseExtractionPayload(raw: unknown): Record<string, unknown> {
 	if (typeof raw === 'string') {
 		try {
-			// Extract JSON object if model outputs markdown code blocks
 			const jsonMatch = raw.match(/\{[\s\S]*\}/);
-			if (jsonMatch) {
-				parsed = JSON.parse(jsonMatch[0]);
-			} else {
-				parsed = JSON.parse(raw);
+			const candidate = jsonMatch ? JSON.parse(jsonMatch[0]) : JSON.parse(raw);
+			if (candidate && typeof candidate === 'object') {
+				const parsed = candidate as Record<string, unknown>;
+				if (!parsed.vendor_name && !parsed.vendor && !parsed.merchant) {
+					return { ...parseMarkdownReceiptFallback(raw), ...parsed };
+				}
+				return parsed;
 			}
 		} catch {
-			// If JSON parsing fails, fallback to line-by-line / Markdown key-value extraction
-			parsed = parseMarkdownReceiptFallback(raw);
+			return parseMarkdownReceiptFallback(raw);
 		}
-	} else if (raw && typeof raw === 'object') {
-		parsed = raw;
+		return {};
 	}
-
-	// If parsed object has empty vendor or amount, but raw was string, try fallback enhancement
-	if (typeof raw === 'string' && !parsed.vendor_name && !parsed.vendor && !parsed.merchant) {
-		const fallback = parseMarkdownReceiptFallback(raw);
-		parsed = { ...fallback, ...parsed };
+	if (raw && typeof raw === 'object') {
+		return raw as Record<string, unknown>;
 	}
+	return {};
+}
 
-	const rawVendor = parsed.vendor || parsed.vendor_name || parsed.merchant || '';
-	const vendorName = cleanVendorName(rawVendor);
-
-	const rawAmount = parsed.amount || parsed.total || parsed.total_amount || parsed.amount_cents;
-	let amountCents = 0;
-
-	if (typeof rawAmount === 'number') {
-		// If amount is already in cents (> 500 without decimals on a receipt might still be rands or cents)
-		// We treat raw numeric amount from model as standard Rands unless explicitly named amount_cents
-		if ('amount_cents' in parsed) {
-			amountCents = Math.round(parsed.amount_cents);
-		} else {
-			amountCents = Math.round(rawAmount * 100);
-		}
-	} else if (typeof rawAmount === 'string') {
-		amountCents = parseDecimalStringToCents(rawAmount);
-	}
-
-	const rawDate = parsed.date || parsed.transaction_date || parsed.receipt_date;
-	const transactionDate = normalizeDate(rawDate);
-
-	// Prioritize model's direct category classification if it matches a user category
-	let suggestedCategoryId: string | null = null;
-	const rawModelCat = parsed.suggested_category || parsed.category;
-	if (rawModelCat && typeof rawModelCat === 'string') {
-		const cleanModelCat = rawModelCat.toLowerCase().trim();
-		// 1. Exact or substring match
-		let directMatch = categories.find((c) => {
-			const catName = c.name.toLowerCase();
-			return (
-				catName === cleanModelCat ||
-				catName.includes(cleanModelCat) ||
-				cleanModelCat.includes(catName)
-			);
-		});
-
-		// 2. Token overlap match (e.g. "General Groceries" matching "Groceries & Food")
-		if (!directMatch) {
-			const tokens = cleanModelCat
-				.split(/[\s&/,\-]+/)
-				.filter((t) => t.length > 3 && !['general', 'other', 'misc'].includes(t));
-			if (tokens.length > 0) {
-				directMatch = categories.find((c) => {
-					const catName = c.name.toLowerCase();
-					return tokens.some((token) => catName.includes(token));
-				});
-			}
-		}
-
-		if (directMatch) {
-			suggestedCategoryId = directMatch.id;
-		}
-	}
-
-	if (!suggestedCategoryId) {
-		suggestedCategoryId = suggestCategory(vendorName, categories);
-	}
-
-	// Extract card digits and payment method
+function extractCardLast4(parsed: Record<string, unknown>, raw: unknown): string | null {
 	let rawCardDigits =
 		parsed.card_digits || parsed.card_number || parsed.last_4 || parsed.card || null;
 	if (!rawCardDigits && typeof raw === 'string') {
-		// Look for common slip patterns: "Card Number: 9710084035851357" or "**** 5851"
 		const slipCardMatch = raw.match(
-			/(?:card\s*(?:number|no|#)?|card\s*digits)[\s:]*([0-9*X\s]{4,20})/i
+			/(?:card\s*(?:number|no|#)?|card\s*digits)[\s:]*([0-9*X\s-]{4,24})/i
 		);
 		if (slipCardMatch) {
 			rawCardDigits = slipCardMatch[1].trim();
 		}
 	}
+	const cleanDetectedDigits = rawCardDigits ? String(rawCardDigits).replace(/\D/g, '') : '';
+	return cleanDetectedDigits.length >= 4 ? cleanDetectedDigits.slice(-4) : null;
+}
 
-	const detectedCardDigits = rawCardDigits ? String(rawCardDigits).trim() : null;
+/**
+ * Masks any 8-19 digit PAN/card sequences in persisted raw AI payloads to `****<last4>`
+ * for POPIA data minimization (`docs/ENTERPRISE_SYSTEM_SPECIFICATION.md` §1.1).
+ */
+function redactRawPayload(raw: unknown): string {
+	const text = typeof raw === 'string' ? raw : JSON.stringify(raw ?? {});
+	const scrubbed = text
+		.replace(/\b(?:\d[\s-]?){8,19}\b/g, (match) => {
+			const digits = match.replace(/\D/g, '');
+			return digits.length >= 8 ? `****${digits.slice(-4)}` : match;
+		})
+		.replace(
+			/("(?:card_digits|card_number|cardNumber|pan)"\s*:\s*")([^"]+)(")/gi,
+			(_all, prefix: string, val: string, suffix: string) => {
+				const digits = val.replace(/\D/g, '');
+				const masked = digits.length >= 4 ? `****${digits.slice(-4)}` : '****';
+				return `${prefix}${masked}${suffix}`;
+			}
+		);
+	return scrubbed.slice(0, 8192);
+}
+
+/**
+ * Cleans, validates, and enhances raw JSON from Workers AI vision model
+ */
+export function sanitizeExtractedReceipt(
+	raw: unknown,
+	categories: CategoryOption[] = [],
+	paymentAccounts: PaymentAccountOption[] = []
+): ExtractedReceiptData {
+	const parsed = parseExtractionPayload(raw);
+
+	const rawVendor = String(parsed.vendor || parsed.vendor_name || parsed.merchant || '');
+	const vendorName = cleanVendorName(rawVendor);
+
+	let amountCents = 0;
+	if (typeof parsed.amount_cents === 'number' && Number.isFinite(parsed.amount_cents)) {
+		const rounded = Math.max(0, Math.round(parsed.amount_cents));
+		amountCents = Number.isSafeInteger(rounded) ? rounded : 0;
+	} else {
+		const rawAmount = parsed.amount ?? parsed.total ?? parsed.total_amount;
+		if (typeof rawAmount === 'number' && Number.isFinite(rawAmount)) {
+			const rounded = Math.max(0, Math.round(rawAmount * 100));
+			amountCents = Number.isSafeInteger(rounded) ? rounded : 0;
+		} else if (typeof rawAmount === 'string') {
+			amountCents = Math.max(0, parseDecimalStringToCents(rawAmount));
+		}
+	}
+
+	const rawDate =
+		typeof (parsed.date || parsed.transaction_date || parsed.receipt_date) === 'string'
+			? String(parsed.date || parsed.transaction_date || parsed.receipt_date)
+			: null;
+	const transactionDate = normalizeDate(rawDate);
+
+	const rawModelCat =
+		typeof (parsed.suggested_category || parsed.category) === 'string'
+			? String(parsed.suggested_category || parsed.category)
+			: null;
+	const suggestedCategoryId = suggestCategory(vendorName, categories, rawModelCat);
+
+	const detectedCardDigits = extractCardLast4(parsed, raw);
 	const paymentMethod =
 		parsed.payment_method || parsed.payment_type
 			? String(parsed.payment_method || parsed.payment_type).trim()
@@ -509,6 +557,6 @@ export function sanitizeExtractedReceipt(
 		detectedCardDigits,
 		paymentMethod,
 		confidence,
-		rawJson: typeof raw === 'string' ? raw : JSON.stringify(raw)
+		rawJson: redactRawPayload(raw)
 	};
 }
