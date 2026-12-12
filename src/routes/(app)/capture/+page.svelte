@@ -1,16 +1,19 @@
 <script lang="ts">
+	import { onDestroy } from 'svelte';
+	import { Camera, Loader2, Upload } from '@lucide/svelte';
 	import CameraViewfinder from '$lib/components/camera/CameraViewfinder.svelte';
 	import PreSaveBottomSheet from '$lib/components/camera/PreSaveBottomSheet.svelte';
 	import type { ExtractedReceiptData } from '$lib/domain/extraction';
+	import { formatSastIsoDate } from '$lib/domain/billing';
+	import { processUploadedImageFile } from '$lib/domain/image-filters';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { deserialize } from '$app/forms';
 
-	import { processUploadedImageFile } from '$lib/domain/image-filters';
+	const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 	let { data } = $props();
 
-	// Mode selector: 'camera' | 'upload'
 	let captureMode = $state<'camera' | 'upload'>('camera');
 
 	$effect(() => {
@@ -24,19 +27,20 @@
 	let isBusy = $derived(isOptimizing || isProcessing);
 	let isSaving = $state(false);
 	let showReview = $state(false);
+	let hasAiExtraction = $state(false);
 	let previewUrl = $state('');
 	let capturedFile: File | null = $state(null);
 	let capturedOcrFile: File | null = $state(null);
 	let saveError = $state('');
+	let statusMessage = $state('');
 
-	// Drag and drop state
 	let isDragging = $state(false);
 	let uploadFileInputEl: HTMLInputElement | null = $state(null);
 
 	let extractedData: ExtractedReceiptData = $state({
 		vendorName: '',
 		amountCents: 0,
-		transactionDate: new Date().toISOString().split('T')[0],
+		transactionDate: formatSastIsoDate(new Date()),
 		suggestedCategoryId: '',
 		confidence: 1.0
 	});
@@ -47,46 +51,38 @@
 		}
 	});
 
+	function revokePreviewUrl(url: string) {
+		if (url && url.startsWith('blob:')) {
+			URL.revokeObjectURL(url);
+		}
+	}
+
+	onDestroy(() => {
+		revokePreviewUrl(previewUrl);
+	});
+
 	let activeCaptureId = $state(0);
 
 	async function handleImageCapture(file: File, url: string, ocrFile?: File) {
 		if (isProcessing || showReview) {
-			// Prevent overlapping or duplicate snapshots from processing concurrently
+			revokePreviewUrl(url);
 			return;
 		}
 
+		revokePreviewUrl(previewUrl);
 		const captureId = ++activeCaptureId;
 		capturedFile = file;
 		capturedOcrFile = ocrFile || null;
 		previewUrl = url;
+		hasAiExtraction = false;
 		isProcessing = true;
 		saveError = '';
+		statusMessage = 'Extracting receipt details with Cloudflare Workers AI...';
 
 		try {
 			const form = new FormData();
-			// Send the preprocessed, shadow-removed, high-contrast crop to the OCR engine
 			form.append('image', ocrFile || file);
 			form.append('companyId', data.activeCompany.id);
-			form.append(
-				'categories',
-				JSON.stringify(
-					data.categories.map((c) => ({
-						id: c.id,
-						name: c.name
-					}))
-				)
-			);
-			form.append(
-				'paymentAccounts',
-				JSON.stringify(
-					data.paymentAccounts.map((a) => ({
-						id: a.id,
-						name: a.name,
-						cardNumber: a.cardNumber,
-						isDefault: Boolean(a.isDefault)
-					}))
-				)
-			);
 
 			const res = await fetch('/api/extract', {
 				method: 'POST',
@@ -98,19 +94,27 @@
 			}
 
 			if (res.ok) {
-				const json = (await res.json()) as any;
-				if (json.data) {
-					extractedData = json.data;
+				const payload = (await res.json()) as {
+					success?: boolean;
+					data?: ExtractedReceiptData;
+				};
+				if (payload.data) {
+					extractedData = payload.data;
+					hasAiExtraction = payload.success === true;
+					statusMessage = hasAiExtraction
+						? 'Receipt details extracted. Ready for review.'
+						: 'AI extraction unavailable. Please enter details manually.';
 				}
 			} else {
 				console.warn('Extraction API returned non-OK status, falling back to manual entry');
 				extractedData = {
 					vendorName: '',
 					amountCents: 0,
-					transactionDate: new Date().toISOString().split('T')[0],
+					transactionDate: formatSastIsoDate(new Date()),
 					suggestedCategoryId: data.categories[0]?.id || '',
-					confidence: 0.5
+					confidence: 0
 				};
+				statusMessage = 'AI extraction unavailable. Please enter details manually.';
 			}
 		} catch (err) {
 			if (captureId !== activeCaptureId) return;
@@ -118,10 +122,11 @@
 			extractedData = {
 				vendorName: '',
 				amountCents: 0,
-				transactionDate: new Date().toISOString().split('T')[0],
+				transactionDate: formatSastIsoDate(new Date()),
 				suggestedCategoryId: data.categories[0]?.id || '',
-				confidence: 0.5
+				confidence: 0
 			};
+			statusMessage = 'AI extraction failed. Please enter details manually.';
 		} finally {
 			if (captureId === activeCaptureId) {
 				isProcessing = false;
@@ -135,20 +140,28 @@
 			saveError = 'Please upload a valid image file (PNG, JPG, WebP).';
 			return;
 		}
+		if (file.size > MAX_UPLOAD_BYTES) {
+			saveError = 'Receipt image exceeds the 5MB upload limit.';
+			return;
+		}
 		if (isBusy || showReview) return;
 
 		saveError = '';
 		isOptimizing = true;
+		statusMessage = 'Optimizing receipt image for OCR...';
 
 		try {
-			const { originalFile, ocrFile, previewUrl } = await processUploadedImageFile(file);
+			const {
+				originalFile,
+				ocrFile,
+				previewUrl: optimizedUrl
+			} = await processUploadedImageFile(file);
 			isOptimizing = false;
-			await handleImageCapture(originalFile, previewUrl, ocrFile);
-		} catch (err: any) {
+			await handleImageCapture(originalFile, optimizedUrl, ocrFile);
+		} catch (err) {
 			isOptimizing = false;
-			console.warn('Advanced file optimization failed, using raw fallback:', err);
-			const preview = URL.createObjectURL(file);
-			await handleImageCapture(file, preview, file);
+			console.warn('Uploaded image optimization failed:', err);
+			saveError = 'Could not decode receipt image. Please upload a valid PNG, JPEG, or WebP file.';
 		}
 	}
 
@@ -174,19 +187,22 @@
 	function handleUploadInputChange(e: Event) {
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
+		input.value = '';
 		if (file) {
 			optimizeAndProcessFile(file);
 		}
 	}
 
 	function handleManualEntry() {
+		revokePreviewUrl(previewUrl);
 		capturedFile = null;
 		capturedOcrFile = null;
 		previewUrl = '';
+		hasAiExtraction = false;
 		extractedData = {
 			vendorName: '',
 			amountCents: 0,
-			transactionDate: new Date().toISOString().split('T')[0],
+			transactionDate: formatSastIsoDate(new Date()),
 			suggestedCategoryId: data.categories[0]?.id || '',
 			confidence: 1.0
 		};
@@ -215,7 +231,9 @@
 		if (expense.notes) form.append('notes', expense.notes);
 		if (capturedFile) form.append('image', capturedFile);
 		if (capturedOcrFile) form.append('ocrImage', capturedOcrFile);
-		form.append('rawAiExtraction', JSON.stringify(extractedData));
+		if (hasAiExtraction) {
+			form.append('rawAiExtraction', JSON.stringify(extractedData));
+		}
 		if (expense.isReimbursable) {
 			form.append('isReimbursable', 'true');
 			if (expense.reimbursableCompanyId) {
@@ -236,16 +254,15 @@
 			} else if (result.type === 'success') {
 				goto('/dashboard');
 			} else if (result.type === 'failure') {
-				saveError =
-					(result.data as any)?.error ||
-					'Failed to save expense. Please check your details and try again.';
+				const errMsg = (result.data as { error?: string } | undefined)?.error;
+				saveError = errMsg || 'Failed to save expense. Please check your details and try again.';
 				isSaving = false;
 			} else {
 				saveError = 'An unexpected error occurred while saving.';
 				isSaving = false;
 			}
-		} catch (err: any) {
-			saveError = err?.message || 'A network error occurred while saving.';
+		} catch (err) {
+			saveError = err instanceof Error ? err.message : 'A network error occurred while saving.';
 			isSaving = false;
 		}
 	}
@@ -253,9 +270,8 @@
 	function handleCancelReview() {
 		activeCaptureId++;
 		showReview = false;
-		if (previewUrl && previewUrl.startsWith('blob:')) {
-			URL.revokeObjectURL(previewUrl);
-		}
+		hasAiExtraction = false;
+		revokePreviewUrl(previewUrl);
 		capturedFile = null;
 		capturedOcrFile = null;
 		previewUrl = '';
@@ -267,18 +283,19 @@
 </svelte:head>
 
 <div class="mx-auto max-w-xl space-y-4">
-	<!-- Header & Manual Entry Trigger -->
+	<div aria-live="polite" class="sr-only">{statusMessage}</div>
+
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<div class="flex items-center gap-2">
 				<h1 class="text-xl font-black text-slate-900 dark:text-white">Capture Receipt</h1>
 				<span
-					class="rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+					class="rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
 				>
-					v1.9 AI Scanner
+					AI Scanner
 				</span>
 			</div>
-			<p class="text-xs text-slate-500 dark:text-slate-400">
+			<p class="text-xs text-slate-600 dark:text-slate-400">
 				Auto-detects paper edges & dewarps perspective into flat scans
 			</p>
 		</div>
@@ -286,60 +303,38 @@
 		<button
 			type="button"
 			onclick={handleManualEntry}
-			class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-600 hover:underline dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-400"
+			class="min-h-12 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-400"
 		>
 			+ Enter Manually
 		</button>
 	</div>
 
-	<!-- Mode Switcher: Camera vs Upload (AC-19) -->
-	<div class="grid grid-cols-2 rounded-xl bg-slate-200/80 p-1 text-xs font-bold dark:bg-slate-800">
+	<div
+		class="grid grid-cols-2 gap-2 rounded-xl bg-slate-200/80 p-1 text-xs font-bold dark:bg-slate-800"
+	>
 		<button
 			type="button"
+			aria-pressed={captureMode === 'camera'}
 			onclick={() => (captureMode = 'camera')}
-			class="flex items-center justify-center space-x-1.5 rounded-lg py-2 transition-all {captureMode ===
+			class="flex min-h-12 items-center justify-center gap-2 rounded-lg py-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {captureMode ===
 			'camera'
-				? 'bg-white text-[#0B2240] shadow-xs dark:bg-slate-900 dark:text-white'
+				? 'bg-white text-navy-900 shadow-xs dark:bg-slate-900 dark:text-white'
 				: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}"
 		>
-			<svg
-				class="h-4 w-4"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path
-					d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-				></path>
-				<circle cx="12" cy="13" r="3"></circle>
-			</svg>
+			<Camera class="h-4 w-4" aria-hidden="true" />
 			<span>Scan with Camera</span>
 		</button>
 
 		<button
 			type="button"
+			aria-pressed={captureMode === 'upload'}
 			onclick={() => (captureMode = 'upload')}
-			class="flex items-center justify-center space-x-1.5 rounded-lg py-2 transition-all {captureMode ===
+			class="flex min-h-12 items-center justify-center gap-2 rounded-lg py-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {captureMode ===
 			'upload'
-				? 'bg-white text-[#0B2240] shadow-xs dark:bg-slate-900 dark:text-white'
+				? 'bg-white text-navy-900 shadow-xs dark:bg-slate-900 dark:text-white'
 				: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}"
 		>
-			<svg
-				class="h-4 w-4"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2.5"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			>
-				<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-				<polyline points="17 8 12 3 7 8"></polyline>
-				<line x1="12" y1="3" x2="12" y2="15"></line>
-			</svg>
+			<Upload class="h-4 w-4" aria-hidden="true" />
 			<span>Upload Receipt File</span>
 		</button>
 	</div>
@@ -350,47 +345,33 @@
 		</div>
 	{/if}
 
-	<!-- Viewport Based on Selected Mode -->
 	{#if captureMode === 'camera'}
-		<!-- Viewfinder Component -->
 		<CameraViewfinder
 			oncapture={handleImageCapture}
 			{isProcessing}
 			paused={showReview || isProcessing}
 		/>
 	{:else}
-		<!-- Dedicated File Upload Dropzone (AC-19) -->
-		<!-- svelte-ignore a11y_click_events_have_key_events -->
-		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			ondragover={handleDragOver}
 			ondragleave={handleDragLeave}
 			ondrop={handleDrop}
-			onclick={() => uploadFileInputEl?.click()}
-			class="relative flex min-h-[380px] w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all select-none {isDragging
+			role="region"
+			aria-label="Receipt file upload dropzone"
+			class="relative flex min-h-96 w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all select-none {isDragging
 				? 'scale-[0.99] border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20'
-				: 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-600'}"
+				: 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}"
 		>
 			<div
-				class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-500 shadow-inner dark:bg-slate-800 dark:text-slate-400"
+				class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-600 shadow-inner dark:bg-slate-800 dark:text-slate-400"
 			>
 				{#if isBusy}
-					<span class="loading loading-md loading-spinner text-[#0B2240] dark:text-emerald-400"
-					></span>
+					<Loader2
+						class="h-8 w-8 animate-spin text-navy-900 dark:text-emerald-400"
+						aria-hidden="true"
+					/>
 				{:else}
-					<svg
-						class="h-8 w-8 text-blue-600 dark:text-blue-400"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-						<polyline points="17 8 12 3 7 8"></polyline>
-						<line x1="12" y1="3" x2="12" y2="15"></line>
-					</svg>
+					<Upload class="h-8 w-8 text-blue-600 dark:text-blue-400" aria-hidden="true" />
 				{/if}
 			</div>
 
@@ -399,28 +380,28 @@
 					<h2 class="text-base font-bold text-slate-900 dark:text-white">
 						Processing Receipt Image...
 					</h2>
-					<p class="mt-1 max-w-xs text-xs text-slate-500 dark:text-slate-400">
+					<p class="mt-1 max-w-xs text-xs text-slate-600 dark:text-slate-400">
 						Extracting merchant, total, and category using Cloudflare Workers AI vision model.
 					</p>
 				{:else}
 					<h2 class="text-base font-bold text-slate-900 dark:text-white">
 						Drop Receipt File Here or Click to Browse
 					</h2>
-					<p class="mt-1.5 max-w-sm text-xs text-slate-500 dark:text-slate-400">
+					<p class="mt-1.5 max-w-sm text-xs text-slate-600 dark:text-slate-400">
 						Supports PNG, JPG, JPEG, or WebP images. Ideal for receipts saved from emails, online
 						PDF screenshots, or gallery photos.
 					</p>
 
 					<button
 						type="button"
-						class="btn mt-5 h-10 bg-[#0B2240] px-5 text-xs font-bold text-white btn-sm hover:bg-[#132f54]"
+						onclick={() => uploadFileInputEl?.click()}
+						class="btn mt-5 min-h-12 bg-navy-900 px-6 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					>
 						Browse Files
 					</button>
 				{/if}
 			</div>
 
-			<!-- Hidden File Input WITHOUT forced mobile camera -->
 			<input
 				bind:this={uploadFileInputEl}
 				type="file"
@@ -431,7 +412,6 @@
 		</div>
 	{/if}
 
-	<!-- Pre-Save Review Bottom Sheet (AC-02, AC-16) -->
 	{#if showReview}
 		<PreSaveBottomSheet
 			{extractedData}

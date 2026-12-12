@@ -36,3 +36,26 @@ export async function enforceAuthRateLimit(
 		return { allowed: true };
 	}
 }
+
+/**
+ * Applies Cloudflare Workers `RATE_LIMITER_OCR` binding (`10 req / 60s` per user)
+ * keyed by `ocr:${userId}`.
+ */
+export async function enforceOcrRateLimit(
+	env: { RATE_LIMITER_OCR?: RateLimit } | undefined,
+	userId: string
+): Promise<{ allowed: boolean }> {
+	if (!env?.RATE_LIMITER_OCR) {
+		return { allowed: true };
+	}
+
+	try {
+		const outcome = await env.RATE_LIMITER_OCR.limit({
+			key: `ocr:${userId}`
+		});
+		return { allowed: outcome.success };
+	} catch (err) {
+		console.error('RATE_LIMITER_OCR check error:', err);
+		return { allowed: true };
+	}
+}
