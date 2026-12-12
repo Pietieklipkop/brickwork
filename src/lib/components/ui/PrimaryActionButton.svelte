@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { Loader2 } from '@lucide/svelte';
 
 	interface Props {
 		type?: 'button' | 'submit' | 'reset';
@@ -39,7 +40,7 @@
 				return 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 focus-visible:outline-slate-500';
 			case 'primary':
 			default:
-				return 'bg-[#0B2240] hover:bg-[#132f54] active:bg-[#07172d] text-white focus-visible:outline-[#0B2240]';
+				return 'bg-navy-900 hover:bg-navy-800 active:bg-navy-950 text-white focus-visible:outline-navy-900';
 		}
 	});
 </script>
@@ -50,26 +51,12 @@
 	aria-label={ariaLabel}
 	aria-busy={loading}
 	{onclick}
-	class="inline-flex h-12 items-center justify-center rounded-lg border border-transparent px-6 text-[15px] font-semibold tracking-wide shadow-sm transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none disabled:active:scale-100 {fullWidth
-		? 'w-full sm:w-auto sm:min-w-[140px]'
+	class="inline-flex min-h-12 items-center justify-center rounded-lg border border-transparent px-6 text-base font-semibold tracking-wide shadow-sm transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none disabled:active:scale-100 dark:disabled:bg-slate-800 dark:disabled:text-slate-500 {fullWidth
+		? 'w-full sm:w-auto sm:min-w-36'
 		: ''} {variantClasses} {className}"
 >
 	{#if loading}
-		<svg
-			class="mr-2 -ml-1 h-5 w-5 animate-spin text-current"
-			xmlns="http://www.w3.org/2000/svg"
-			fill="none"
-			viewBox="0 0 24 24"
-			aria-hidden="true"
-		>
-			<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-			></circle>
-			<path
-				class="opacity-75"
-				fill="currentColor"
-				d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-			></path>
-		</svg>
+		<Loader2 class="mr-2 -ml-1 h-5 w-5 animate-spin text-current" aria-hidden="true" />
 		<span>Processing...</span>
 	{:else}
 		{#if leadingIcon}

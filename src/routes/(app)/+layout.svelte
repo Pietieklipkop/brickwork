@@ -5,9 +5,48 @@
 
 	let { data, children } = $props();
 
-	function handleCompanySelect(companyId: string) {
-		document.cookie = `brickwork_active_company=${companyId}; path=/; max-age=31536000; SameSite=Lax`;
-		invalidateAll();
+	let switchError = $state<string | null>(null);
+	let switchController: AbortController | null = null;
+	let switchRequestId = 0;
+
+	async function handleCompanySelect(companyId: string) {
+		if (companyId === data.activeCompany.id) {
+			switchError = null;
+			return;
+		}
+
+		switchController?.abort();
+		const controller = new AbortController();
+		switchController = controller;
+		const requestId = ++switchRequestId;
+		switchError = null;
+
+		try {
+			const res = await fetch('/api/active-company', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ companyId }),
+				signal: controller.signal
+			});
+
+			if (requestId !== switchRequestId) return;
+
+			if (!res.ok) {
+				switchError = 'Could not switch profile. Please try again.';
+				await invalidateAll();
+				return;
+			}
+
+			await invalidateAll();
+		} catch (err) {
+			if (err instanceof DOMException && err.name === 'AbortError') return;
+			if (requestId !== switchRequestId) return;
+			switchError = 'Network error while switching profile. Please check your connection.';
+		} finally {
+			if (switchController === controller) {
+				switchController = null;
+			}
+		}
 	}
 </script>
 
@@ -21,7 +60,15 @@
 		onCompanySelect={handleCompanySelect}
 	/>
 
-	<main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-28">
+	<main class="mx-auto w-full max-w-[75rem] flex-1 px-4 py-6 pb-28">
+		{#if switchError}
+			<div
+				role="alert"
+				class="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-200"
+			>
+				{switchError}
+			</div>
+		{/if}
 		{@render children()}
 	</main>
 

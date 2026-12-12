@@ -19,7 +19,7 @@
 				});
 
 			let refreshing = false;
-			navigator.serviceWorker.addEventListener('controllerchange', () => {
+			const handleControllerChange = () => {
 				// Don't reload on first installation or in automated test environments
 				if (navigator.webdriver || !hadPreviousController) {
 					hadPreviousController = true;
@@ -29,7 +29,12 @@
 					refreshing = true;
 					window.location.reload();
 				}
-			});
+			};
+			navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+
+			return () => {
+				navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+			};
 		}
 	});
 </script>

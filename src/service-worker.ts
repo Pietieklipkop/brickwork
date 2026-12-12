@@ -10,6 +10,7 @@ const CACHE_NAME = `brickwork-cache-${version}`;
 
 // Assets to precache during install
 const PRECACHE_ASSETS = [...build, ...files];
+const PRECACHE_SET = new Set(PRECACHE_ASSETS);
 
 sw.addEventListener('install', (event) => {
 	event.waitUntil(
@@ -39,13 +40,13 @@ sw.addEventListener('fetch', (event) => {
 		return;
 	}
 
-	// Skip auth or extraction APIs from persistent cache
-	if (url.pathname.startsWith('/api/auth') || url.pathname.startsWith('/api/extract')) {
+	// Never intercept cross-origin requests (e.g. Cloudflare Turnstile) or /api/* endpoints
+	if (url.origin !== sw.location.origin || url.pathname.startsWith('/api/')) {
 		return;
 	}
 
 	// Cache-first strategy for static build files and media
-	const isStaticAsset = PRECACHE_ASSETS.includes(url.pathname);
+	const isStaticAsset = PRECACHE_SET.has(url.pathname);
 
 	if (isStaticAsset) {
 		event.respondWith(

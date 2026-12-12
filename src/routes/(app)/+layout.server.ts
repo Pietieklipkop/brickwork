@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { LayoutServerLoad } from './$types';
 import { getDb } from '$lib/server/db';
 import {
@@ -9,38 +9,19 @@ import {
 	companyMember as companyMemberTable
 } from '$lib/server/db/schema';
 import { seedPersonalProfile } from '$lib/server/db/seed';
+import { isLocalOrigin } from '$lib/server/turnstile';
 import { eq } from 'drizzle-orm';
 
-export const load: LayoutServerLoad = async ({ locals, platform, cookies }) => {
+export const load: LayoutServerLoad = async ({ locals, platform, cookies, url }) => {
 	if (!locals.user) {
 		throw redirect(303, '/login');
 	}
+	if (locals.user.twoFactorEnabled !== true) {
+		throw redirect(303, '/2fa/setup');
+	}
 
 	if (!platform?.env?.DB) {
-		// Mock fallback for testing or unconfigured local environments
-		return {
-			user: locals.user,
-			companies: [
-				{
-					id: 'personal',
-					name: 'Personal',
-					isPersonal: true,
-					isOwner: true,
-					canManageCategories: true,
-					role: 'owner'
-				}
-			],
-			activeCompany: {
-				id: 'personal',
-				name: 'Personal',
-				isPersonal: true,
-				isOwner: true,
-				canManageCategories: true,
-				role: 'owner'
-			},
-			categories: [],
-			paymentAccounts: []
-		};
+		throw error(503, 'Database service unavailable');
 	}
 
 	const db = getDb(platform.env.DB);
@@ -78,21 +59,34 @@ export const load: LayoutServerLoad = async ({ locals, platform, cookies }) => {
 		.innerJoin(companyTable, eq(companyMemberTable.companyId, companyTable.id))
 		.where(eq(companyMemberTable.userId, locals.user.id));
 
-	// Merge into all available companies with permission flags
-	const allCompanies = [
-		...ownedCompanies.map((c) => ({
+	// Merge into all available companies with permission flags, deduplicating by id (owner takes precedence)
+	const companyMap = new Map<
+		string,
+		(typeof ownedCompanies)[number] & {
+			isOwner: boolean;
+			canManageCategories: boolean;
+			role: 'owner' | 'member';
+		}
+	>();
+	for (const c of ownedCompanies) {
+		companyMap.set(c.id, {
 			...c,
 			isOwner: true,
 			canManageCategories: true,
-			role: 'owner' as const
-		})),
-		...memberCompanies.map((m) => ({
-			...m.company,
-			isOwner: false,
-			canManageCategories: Boolean(m.canManageCategories),
-			role: m.role
-		}))
-	];
+			role: 'owner'
+		});
+	}
+	for (const m of memberCompanies) {
+		if (!companyMap.has(m.company.id)) {
+			companyMap.set(m.company.id, {
+				...m.company,
+				isOwner: false,
+				canManageCategories: Boolean(m.canManageCategories),
+				role: m.role === 'owner' ? 'owner' : 'member'
+			});
+		}
+	}
+	const allCompanies = Array.from(companyMap.values());
 
 	// Resolve active company from cookie, or fallback to defaultCompanyId or first company
 	const cookieCompanyId = cookies.get('brickwork_active_company');
@@ -106,27 +100,26 @@ export const load: LayoutServerLoad = async ({ locals, platform, cookies }) => {
 		activeCompany = allCompanies[0];
 	}
 
-	// Ensure cookie reflects active company
+	if (!activeCompany) {
+		throw error(500, 'Unable to initialize user profile');
+	}
+
+	// Ensure HttpOnly cookie reflects active company
 	if (cookieCompanyId !== activeCompany.id) {
 		cookies.set('brickwork_active_company', activeCompany.id, {
 			path: '/',
-			httpOnly: false,
+			httpOnly: true,
 			sameSite: 'lax',
+			secure: !isLocalOrigin(url.origin),
 			maxAge: 60 * 60 * 24 * 365
 		});
 	}
 
-	// Fetch active company categories
-	const categories = await db
-		.select()
-		.from(categoryTable)
-		.where(eq(categoryTable.companyId, activeCompany.id));
-
-	// Fetch active company payment accounts
-	const paymentAccounts = await db
-		.select()
-		.from(paymentAccountTable)
-		.where(eq(paymentAccountTable.companyId, activeCompany.id));
+	// Fetch active company categories and payment accounts in parallel
+	const [categories, paymentAccounts] = await Promise.all([
+		db.select().from(categoryTable).where(eq(categoryTable.companyId, activeCompany.id)),
+		db.select().from(paymentAccountTable).where(eq(paymentAccountTable.companyId, activeCompany.id))
+	]);
 
 	return {
 		user: currentUser ?? locals.user,

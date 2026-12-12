@@ -1,17 +1,89 @@
 @import 'tailwindcss';
 @plugin 'daisyui';
 
-/* Custom Brickwork Design Tokens (docs/DESIGN_TOKENS.md) */
-:root {
+@theme {
+	--breakpoint-xs: 30rem;
+
+	--color-primary: #2563eb;
+	--color-primary-content: #ffffff;
+	--color-secondary: #4f46e5;
+	--color-secondary-content: #ffffff;
+	--color-success: #059669;
+	--color-success-content: #ffffff;
+	--color-warning: #d97706;
+	--color-warning-content: #ffffff;
+	--color-error: #dc2626;
+	--color-error-content: #ffffff;
+	--color-info: #0284c7;
+	--color-info-content: #ffffff;
+
+	--color-bg-base: #f8fafc;
+	--color-bg-surface: #ffffff;
+	--color-border-subtle: #e2e8f0;
+	--color-text-primary: #0f172a;
+	--color-text-secondary: #475569;
+
+	--color-navy-950: #07172d;
 	--color-navy-900: #0b2240;
 	--color-navy-800: #132f54;
 	--color-navy-50: #f0f4f9;
-	--color-emerald-600: #059669;
-	--color-amber-500: #f59e0b;
-	--color-rose-600: #e11d48;
+
+	--color-chart-1: #3b82f6;
+	--color-chart-2: #10b981;
+	--color-chart-3: #8b5cf6;
+	--color-chart-4: #ec4899;
+	--color-chart-5: #06b6d4;
+	--color-chart-6: #14b8a6;
+}
+
+:root {
+	--spacing-2xs: 0.25rem;
+	--spacing-xs: 0.5rem;
+	--spacing-sm: 0.75rem;
+	--spacing-md: 1rem;
+	--spacing-lg: 1.5rem;
+	--spacing-xl: 2rem;
+	--spacing-2xl: 3rem;
+	--spacing-3xl: 4rem;
+
+	--elevation-1: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.06);
+	--elevation-2: 0 10px 15px -3px rgb(15 23 42 / 0.1), 0 4px 6px -4px rgb(15 23 42 / 0.08);
+	--elevation-3: 0 20px 25px -5px rgb(15 23 42 / 0.14), 0 8px 10px -6px rgb(15 23 42 / 0.1);
+}
+
+[data-theme='dark'] {
+	--color-primary: #3b82f6;
+	--color-primary-content: #0f172a;
+	--color-secondary: #818cf8;
+	--color-secondary-content: #0f172a;
+	--color-success: #10b981;
+	--color-success-content: #022c22;
+	--color-warning: #f59e0b;
+	--color-warning-content: #451a03;
+	--color-error: #ef4444;
+	--color-error-content: #450a0a;
+	--color-info: #38bdf8;
+	--color-info-content: #082f49;
+
+	--color-bg-base: #0b0f17;
+	--color-bg-surface: #161f30;
+	--color-border-subtle: #25334d;
+	--color-text-primary: #f8fafc;
+	--color-text-secondary: #94a3b8;
 }
 
 /* Ensure tabular numerals for all financial currency displays */
 .tabular-nums {
 	font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
 }
