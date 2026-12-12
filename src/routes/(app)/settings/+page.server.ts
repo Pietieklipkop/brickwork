@@ -1,5 +1,6 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import * as v from 'valibot';
 import { getDb } from '$lib/server/db';
 import {
 	user as userTable,
@@ -10,25 +11,42 @@ import {
 	paymentAccount as paymentAccountTable,
 	ocrAccuracyLog as ocrAccuracyLogTable
 } from '$lib/server/db/schema';
+import { buildAuditLogInsert } from '$lib/server/db/audit';
 import { seedBusinessCompany } from '$lib/server/db/seed';
-import { deleteReceiptsFromR2 } from '$lib/server/storage';
-import { eq, and, asc, desc, sql } from 'drizzle-orm';
+import { deleteCompanyReceiptsFromR2 } from '$lib/server/storage';
+import { hasCompanyAccess, isCompanyOwner } from '$lib/server/authz';
+import {
+	CreateCardSchema,
+	CreateCategorySchema,
+	CreateCompanySchema,
+	CycleDaySchema,
+	DefaultCompanySchema,
+	DeleteCardSchema,
+	DeleteCategorySchema,
+	DeleteCompanySchema,
+	InviteMemberSchema,
+	OcrAuditFilterSchema,
+	RemoveMemberSchema,
+	SetDefaultCardSchema,
+	UpdateCardSchema,
+	UpdateCategorySchema,
+	UpdateCompanySchema,
+	UpdateMemberSchema
+} from '$lib/validation/schemas';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+
+const OCR_PAGE_SIZE = 20;
 
 async function checkCanManageCategories(
 	db: ReturnType<typeof getDb>,
 	companyId: string,
 	userId: string
 ): Promise<boolean> {
-	const [comp] = await db
-		.select()
-		.from(companyTable)
-		.where(eq(companyTable.id, companyId))
-		.limit(1);
-	if (comp && comp.ownerUserId === userId) {
+	if (await isCompanyOwner(db, userId, companyId)) {
 		return true;
 	}
 	const [membership] = await db
-		.select()
+		.select({ id: companyMemberTable.id })
 		.from(companyMemberTable)
 		.where(
 			and(
@@ -41,90 +59,102 @@ async function checkCanManageCategories(
 	return Boolean(membership);
 }
 
-export const load: PageServerLoad = async ({ parent, platform }) => {
-	const { user, companies, activeCompany } = await parent();
-
+function requireAuthedDb(locals: App.Locals, platform: App.Platform | undefined) {
+	if (!locals.user) {
+		throw redirect(303, '/login');
+	}
+	if (locals.user.twoFactorEnabled !== true) {
+		throw redirect(303, '/2fa/setup');
+	}
 	if (!platform?.env?.DB) {
 		return {
-			user,
-			companies,
-			activeCompany,
-			categories: [],
-			members: [],
-			paymentAccounts: [],
-			ocrLogs: [],
-			ocrStats: {
-				totalScans: 0,
-				fullSuccessCount: 0,
-				fullSuccessRate: 0,
-				partialFailCount: 0,
-				partialFailRate: 0,
-				totalFailCount: 0,
-				totalFailRate: 0,
-				vendorAccuracyRate: 0,
-				amountAccuracyRate: 0,
-				dateAccuracyRate: 0,
-				categoryAccuracyRate: 0
-			}
+			error: fail(503, { error: 'Database service unavailable.' }) as ReturnType<typeof fail>
 		};
 	}
+	return { user: locals.user, db: getDb(platform.env.DB) };
+}
 
-	const db = getDb(platform.env.DB);
-	const categories = await db
-		.select()
-		.from(categoryTable)
-		.where(eq(categoryTable.companyId, activeCompany.id));
+async function parseForm(request: Request) {
+	try {
+		return { data: await request.formData() };
+	} catch {
+		return { error: fail(400, { error: 'Invalid form submission.' }) };
+	}
+}
 
-	let members: Array<{
-		id: string;
-		userId: string;
-		role: string;
-		canManageCategories: boolean;
-		userName: string;
-		userEmail: string;
-	}> = [];
-
-	if (!activeCompany.isPersonal) {
-		const memberRows = await db
-			.select({
-				id: companyMemberTable.id,
-				userId: companyMemberTable.userId,
-				role: companyMemberTable.role,
-				canManageCategories: companyMemberTable.canManageCategories,
-				userName: userTable.name,
-				userEmail: userTable.email
-			})
-			.from(companyMemberTable)
-			.innerJoin(userTable, eq(companyMemberTable.userId, userTable.id))
-			.where(eq(companyMemberTable.companyId, activeCompany.id));
-
-		members = memberRows.map((m) => ({
-			...m,
-			canManageCategories: Boolean(m.canManageCategories)
-		}));
+export const load: PageServerLoad = async ({ parent, platform, url }) => {
+	if (!platform?.env?.DB) {
+		throw error(503, 'Database service unavailable');
 	}
 
-	const paymentAccounts = await db
-		.select()
-		.from(paymentAccountTable)
-		.where(eq(paymentAccountTable.companyId, activeCompany.id))
-		.orderBy(desc(paymentAccountTable.isDefault), asc(paymentAccountTable.createdAt));
+	const { user, companies, activeCompany } = await parent();
+	const parsedOcr = v.safeParse(OcrAuditFilterSchema, {
+		ocrStatus: url.searchParams.get('ocrStatus') ?? 'all',
+		ocrPage: url.searchParams.get('ocrPage') ?? 1
+	});
 
-	// Calculate overall accuracy statistics across all company scans via SQL aggregation
-	const [statsRow] = await db
-		.select({
-			totalScans: sql<number>`count(*)`,
-			fullSuccessCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'full_success' then 1 else 0 end), 0)`,
-			partialFailCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'partial_fail' then 1 else 0 end), 0)`,
-			totalFailCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'total_fail' then 1 else 0 end), 0)`,
-			vendorCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.vendorChanged} = 0 then 1 else 0 end), 0)`,
-			amountCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.amountChanged} = 0 then 1 else 0 end), 0)`,
-			dateCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.dateChanged} = 0 then 1 else 0 end), 0)`,
-			categoryCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.categoryChanged} = 0 then 1 else 0 end), 0)`
-		})
-		.from(ocrAccuracyLogTable)
-		.where(eq(ocrAccuracyLogTable.companyId, activeCompany.id));
+	const ocrStatus = parsedOcr.success ? parsedOcr.output.ocrStatus : 'all';
+	const requestedOcrPage = parsedOcr.success ? parsedOcr.output.ocrPage : 1;
 
+	const db = getDb(platform.env.DB);
+	const ocrWhereClause =
+		ocrStatus === 'all'
+			? eq(ocrAccuracyLogTable.companyId, activeCompany.id)
+			: and(
+					eq(ocrAccuracyLogTable.companyId, activeCompany.id),
+					eq(ocrAccuracyLogTable.status, ocrStatus)
+				);
+
+	const [categories, memberRows, paymentAccounts, statsRows, ocrCountRows] = await Promise.all([
+		db
+			.select()
+			.from(categoryTable)
+			.where(eq(categoryTable.companyId, activeCompany.id))
+			.orderBy(asc(categoryTable.name)),
+		activeCompany.isPersonal
+			? Promise.resolve([])
+			: db
+					.select({
+						id: companyMemberTable.id,
+						userId: companyMemberTable.userId,
+						role: companyMemberTable.role,
+						canManageCategories: companyMemberTable.canManageCategories,
+						userName: userTable.name,
+						userEmail: userTable.email
+					})
+					.from(companyMemberTable)
+					.innerJoin(userTable, eq(companyMemberTable.userId, userTable.id))
+					.where(eq(companyMemberTable.companyId, activeCompany.id)),
+		db
+			.select()
+			.from(paymentAccountTable)
+			.where(eq(paymentAccountTable.companyId, activeCompany.id))
+			.orderBy(desc(paymentAccountTable.isDefault), asc(paymentAccountTable.createdAt)),
+		db
+			.select({
+				totalScans: sql<number>`count(*)`,
+				fullSuccessCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'full_success' then 1 else 0 end), 0)`,
+				partialFailCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'partial_fail' then 1 else 0 end), 0)`,
+				totalFailCount: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.status} = 'total_fail' then 1 else 0 end), 0)`,
+				vendorCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.vendorChanged} = 0 then 1 else 0 end), 0)`,
+				amountCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.amountChanged} = 0 then 1 else 0 end), 0)`,
+				dateCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.dateChanged} = 0 then 1 else 0 end), 0)`,
+				categoryCorrect: sql<number>`coalesce(sum(case when ${ocrAccuracyLogTable.categoryChanged} = 0 then 1 else 0 end), 0)`
+			})
+			.from(ocrAccuracyLogTable)
+			.where(eq(ocrAccuracyLogTable.companyId, activeCompany.id)),
+		db
+			.select({ count: sql<number>`count(*)` })
+			.from(ocrAccuracyLogTable)
+			.where(ocrWhereClause)
+	]);
+
+	const members = memberRows.map((m) => ({
+		...m,
+		canManageCategories: Boolean(m.canManageCategories)
+	}));
+
+	const statsRow = statsRows[0];
 	const totalScans = Number(statsRow?.totalScans ?? 0);
 	const fullSuccessCount = Number(statsRow?.fullSuccessCount ?? 0);
 	const partialFailCount = Number(statsRow?.partialFailCount ?? 0);
@@ -145,13 +175,20 @@ export const load: PageServerLoad = async ({ parent, platform }) => {
 		categoryAccuracyRate: pct(Number(statsRow?.categoryCorrect ?? 0))
 	};
 
-	// Load recent 50 scans for the audit breakdown table
-	const ocrLogsRaw = await db
-		.select()
-		.from(ocrAccuracyLogTable)
-		.where(eq(ocrAccuracyLogTable.companyId, activeCompany.id))
-		.orderBy(desc(ocrAccuracyLogTable.createdAt))
-		.limit(50);
+	const ocrTotalCount = Number(ocrCountRows[0]?.count ?? 0);
+	const ocrTotalPages = Math.max(1, Math.ceil(ocrTotalCount / OCR_PAGE_SIZE));
+	const effectiveOcrPage = Math.min(requestedOcrPage, ocrTotalPages);
+
+	const ocrLogsRaw =
+		ocrTotalCount === 0
+			? []
+			: await db
+					.select()
+					.from(ocrAccuracyLogTable)
+					.where(ocrWhereClause)
+					.orderBy(desc(ocrAccuracyLogTable.createdAt))
+					.limit(OCR_PAGE_SIZE)
+					.offset((effectiveOcrPage - 1) * OCR_PAGE_SIZE);
 
 	const categoryMap = new Map(categories.map((c) => [c.id, c.name]));
 
@@ -161,11 +198,13 @@ export const load: PageServerLoad = async ({ parent, platform }) => {
 			categoryExtractedName = categoryMap.get(log.categoryExtractedId) || 'Unknown Category';
 		} else if (log.rawOcrPayload) {
 			try {
-				const parsed = JSON.parse(log.rawOcrPayload);
-				if (parsed.suggestedCategory && typeof parsed.suggestedCategory === 'string') {
+				const parsed = JSON.parse(log.rawOcrPayload) as { suggestedCategory?: unknown };
+				if (typeof parsed.suggestedCategory === 'string') {
 					categoryExtractedName = parsed.suggestedCategory;
 				}
-			} catch {}
+			} catch {
+				// Ignore non-JSON payloads
+			}
 		}
 
 		return {
@@ -183,682 +222,693 @@ export const load: PageServerLoad = async ({ parent, platform }) => {
 		members,
 		paymentAccounts,
 		ocrLogs,
-		ocrStats
+		ocrStats,
+		ocrPagination: {
+			page: effectiveOcrPage,
+			pageSize: OCR_PAGE_SIZE,
+			totalCount: ocrTotalCount,
+			totalPages: ocrTotalPages,
+			status: ocrStatus
+		}
 	};
 };
 
 export const actions: Actions = {
 	updateCycleStartDay: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(CycleDaySchema, {
+			monthStartDay: formRes.data.get('monthStartDay')
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid billing cycle day.' });
 		}
 
-		const data = await request.formData();
-		const rawDay = Number(data.get('monthStartDay'));
+		await authCtx.db
+			.update(userTable)
+			.set({ monthStartDay: parsed.output.monthStartDay, updatedAt: new Date() })
+			.where(eq(userTable.id, authCtx.user.id));
 
-		if (isNaN(rawDay) || rawDay < 1 || rawDay > 28) {
-			return fail(400, { error: 'Billing cycle start day must be an integer between 1 and 28.' });
+		return { success: true, monthStartDay: parsed.output.monthStartDay };
+	},
+
+	setDefaultCompany: async ({ request, locals, platform }) => {
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(DefaultCompanySchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid company ID is required.' });
 		}
 
-		const monthStartDay = Math.floor(rawDay);
-
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			await db
-				.update(userTable)
-				.set({ monthStartDay, updatedAt: new Date() })
-				.where(eq(userTable.id, locals.user.id));
+		const { companyId } = parsed.output;
+		if (!(await hasCompanyAccess(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'You do not have access to this company.' });
 		}
 
-		return { success: true, monthStartDay };
+		await authCtx.db
+			.update(userTable)
+			.set({ defaultCompanyId: companyId, updatedAt: new Date() })
+			.where(eq(userTable.id, authCtx.user.id));
+
+		return { success: true, defaultCompanyId: companyId };
 	},
 
 	createCompany: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(CreateCompanySchema, {
+			name: String(formRes.data.get('name') ?? '')
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid company name.' });
 		}
 
-		const data = await request.formData();
-		const name = String(data.get('name') || '').trim();
+		const { companyId } = await seedBusinessCompany(
+			authCtx.db,
+			authCtx.user.id,
+			parsed.output.name
+		);
 
-		if (!name || name.length < 2) {
-			return fail(400, { error: 'Company name must be at least 2 characters.' });
-		}
-
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			await seedBusinessCompany(db, locals.user.id, name);
-		}
-
-		return { success: true };
+		return { success: true, companyId };
 	},
 
 	updateCompany: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(UpdateCompanySchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			name: String(formRes.data.get('name') ?? '')
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid company details.' });
 		}
 
-		const data = await request.formData();
-		const companyId = String(data.get('id') || '');
-		const name = String(data.get('name') || '').trim();
-
-		if (!companyId || !name) {
-			return fail(400, { error: 'Company ID and name are required.' });
+		const { id: companyId, name } = parsed.output;
+		if (!(await isCompanyOwner(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'Only the company owner can rename this profile.' });
 		}
 
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			const [comp] = await db
-				.select()
-				.from(companyTable)
-				.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
-				.limit(1);
-
-			if (!comp) {
-				return fail(403, { error: 'Unauthorized to modify this company.' });
-			}
-
-			await db
+		await authCtx.db.batch([
+			authCtx.db
 				.update(companyTable)
 				.set({ name, updatedAt: new Date() })
-				.where(eq(companyTable.id, companyId));
-		}
+				.where(eq(companyTable.id, companyId)),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'COMPANY_RENAMED',
+				targetType: 'company',
+				targetId: companyId,
+				metadata: { name }
+			})
+		]);
 
 		return { success: true };
 	},
 
 	deleteCompany: async ({ request, locals, platform, cookies }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(DeleteCompanySchema, {
+			id: String(formRes.data.get('id') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid company ID is required.' });
 		}
 
-		const data = await request.formData();
-		const companyId = String(data.get('id') || '');
+		const companyId = parsed.output.id;
+		const [targetCompany] = await authCtx.db
+			.select()
+			.from(companyTable)
+			.where(eq(companyTable.id, companyId))
+			.limit(1);
 
-		if (!companyId) {
-			return fail(400, { error: 'Company ID required.' });
+		if (!targetCompany) {
+			return fail(404, { error: 'Company profile not found.' });
+		}
+		if (targetCompany.ownerUserId !== authCtx.user.id) {
+			return fail(403, { error: 'Only the company owner can delete this profile.' });
+		}
+		if (targetCompany.isPersonal) {
+			return fail(400, { error: 'Cannot delete your primary Personal profile.' });
 		}
 
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			const [comp] = await db
-				.select()
-				.from(companyTable)
-				.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
-				.limit(1);
-
-			if (!comp) {
-				return fail(403, { error: 'Company not found or unauthorized.' });
-			}
-
-			if (comp.isPersonal) {
-				return fail(400, { error: 'The default Personal profile cannot be deleted.' });
-			}
-
-			// Collect all R2 receipt keys before cascading company deletion in D1
-			const companyReceipts = await db
-				.select({
-					receiptImageKey: expenseTable.receiptImageKey,
-					ocrImageKey: expenseTable.ocrImageKey
-				})
-				.from(expenseTable)
-				.where(eq(expenseTable.companyId, companyId));
-
-			await db.delete(companyTable).where(eq(companyTable.id, companyId));
-
-			const keysToDelete = companyReceipts
-				.flatMap((r) => [r.receiptImageKey, r.ocrImageKey])
-				.filter((k): k is string => Boolean(k));
-			if (keysToDelete.length > 0 && platform?.env?.RECEIPTS_BUCKET) {
-				await deleteReceiptsFromR2(platform.env.RECEIPTS_BUCKET, keysToDelete);
-			}
-
-			// If current active company was deleted, clear cookie
-			if (cookies.get('brickwork_active_company') === companyId) {
-				cookies.delete('brickwork_active_company', { path: '/' });
-			}
+		if (!platform?.env?.RECEIPTS_BUCKET) {
+			return fail(503, { error: 'Receipt storage service unavailable.' });
 		}
 
-		return { success: true };
+		await authCtx.db.batch([
+			authCtx.db
+				.update(userTable)
+				.set({ defaultCompanyId: null, updatedAt: new Date() })
+				.where(eq(userTable.defaultCompanyId, companyId)),
+			authCtx.db.delete(companyTable).where(eq(companyTable.id, companyId)),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId: null,
+				action: 'COMPANY_DELETED',
+				targetType: 'company',
+				targetId: companyId,
+				metadata: { name: targetCompany.name }
+			})
+		]);
+
+		await deleteCompanyReceiptsFromR2(platform.env.RECEIPTS_BUCKET, companyId).catch((err) =>
+			console.error('R2 purge after company deletion failed:', err)
+		);
+
+		if (cookies.get('brickwork_active_company') === companyId) {
+			cookies.delete('brickwork_active_company', { path: '/' });
+		}
+
+		return { success: true, deletedCompanyId: companyId };
 	},
 
 	addMember: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const canManageRaw = formRes.data.get('canManageCategories');
+		const parsed = v.safeParse(InviteMemberSchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			email: String(formRes.data.get('email') ?? ''),
+			canManageCategories: canManageRaw === 'true' || canManageRaw === 'on'
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid member details.' });
 		}
 
-		const data = await request.formData();
-		const companyId = String(data.get('companyId') || '');
-		const email = String(data.get('email') || '')
-			.trim()
-			.toLowerCase();
-		const canManageCategories =
-			data.get('canManageCategories') === 'on' || data.get('canManageCategories') === 'true';
-
-		if (!companyId || !email) {
-			return fail(400, { error: 'Company and collaborator email are required.' });
-		}
-
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		// Must be owner of company
-		const [comp] = await db
+		const { companyId, email, canManageCategories } = parsed.output;
+		const [targetCompany] = await authCtx.db
 			.select()
 			.from(companyTable)
-			.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
+			.where(eq(companyTable.id, companyId))
 			.limit(1);
 
-		if (!comp) {
-			return fail(403, { error: 'Only the company owner can add collaborators.' });
+		if (!targetCompany || targetCompany.ownerUserId !== authCtx.user.id) {
+			return fail(403, { error: 'Only the company owner can invite members.' });
+		}
+		if (targetCompany.isPersonal) {
+			return fail(400, { error: 'Personal profiles cannot have team members.' });
 		}
 
-		if (comp.isPersonal) {
-			return fail(400, { error: 'Cannot add collaborators to a Personal profile.' });
-		}
-
-		// Look up registered user by email
-		const [targetUser] = await db
-			.select()
+		const [invitedUser] = await authCtx.db
+			.select({ id: userTable.id, email: userTable.email })
 			.from(userTable)
 			.where(eq(userTable.email, email))
 			.limit(1);
 
-		if (!targetUser) {
-			return fail(404, {
-				error: `No registered user found with email "${email}". Please ensure they have registered on Brickwork first.`
-			});
+		if (!invitedUser) {
+			return fail(404, { error: 'No registered Brickwork account found with that email.' });
 		}
-
-		if (targetUser.id === locals.user.id) {
+		if (invitedUser.id === authCtx.user.id) {
 			return fail(400, { error: 'You are already the owner of this company.' });
 		}
 
-		// Check if already member
-		const [existingMember] = await db
-			.select()
+		const [existingMember] = await authCtx.db
+			.select({ id: companyMemberTable.id })
 			.from(companyMemberTable)
 			.where(
 				and(
 					eq(companyMemberTable.companyId, companyId),
-					eq(companyMemberTable.userId, targetUser.id)
+					eq(companyMemberTable.userId, invitedUser.id)
 				)
 			)
 			.limit(1);
 
 		if (existingMember) {
-			return fail(400, { error: `User ${email} is already a collaborator on this company.` });
+			return fail(409, { error: 'This user is already a member of this company.' });
 		}
 
-		await db.insert(companyMemberTable).values({
-			id: crypto.randomUUID(),
-			companyId,
-			userId: targetUser.id,
-			role: 'member',
-			canManageCategories
-		});
+		const memberId = crypto.randomUUID();
+		await authCtx.db.batch([
+			authCtx.db.insert(companyMemberTable).values({
+				id: memberId,
+				companyId,
+				userId: invitedUser.id,
+				role: 'member',
+				canManageCategories
+			}),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'MEMBER_ADDED',
+				targetType: 'company_member',
+				targetId: memberId,
+				metadata: { canManageCategories }
+			})
+		]);
 
-		return { success: true, memberAdded: true };
-	},
-
-	removeMember: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
-		}
-
-		const data = await request.formData();
-		const memberId = String(data.get('memberId') || '');
-		const companyId = String(data.get('companyId') || '');
-
-		if (!memberId || !companyId) {
-			return fail(400, { error: 'Member ID and Company ID required.' });
-		}
-
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		// Must be company owner
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
-			.limit(1);
-
-		if (!comp) {
-			return fail(403, { error: 'Only the company owner can remove members.' });
-		}
-
-		await db
-			.delete(companyMemberTable)
-			.where(and(eq(companyMemberTable.id, memberId), eq(companyMemberTable.companyId, companyId)));
-
-		return { success: true, memberRemoved: true };
+		return { success: true };
 	},
 
 	toggleMemberCategoryPermission: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const canManageRaw = formRes.data.get('canManageCategories');
+		const parsed = v.safeParse(UpdateMemberSchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			memberId: String(formRes.data.get('memberId') ?? '').trim(),
+			canManageCategories: canManageRaw === 'true' || canManageRaw === 'on'
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Invalid member permission request.' });
 		}
 
-		const data = await request.formData();
-		const memberId = String(data.get('memberId') || '');
-		const companyId = String(data.get('companyId') || '');
-		const canManageCategories =
-			data.get('canManageCategories') === 'true' || data.get('canManageCategories') === 'on';
-
-		if (!memberId || !companyId) {
-			return fail(400, { error: 'Member ID and Company ID required.' });
+		const { companyId, memberId, canManageCategories } = parsed.output;
+		if (!(await isCompanyOwner(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'Only the company owner can update member permissions.' });
 		}
 
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		// Must be company owner
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
+		const [memberRow] = await authCtx.db
+			.select({ id: companyMemberTable.id })
+			.from(companyMemberTable)
+			.where(and(eq(companyMemberTable.id, memberId), eq(companyMemberTable.companyId, companyId)))
 			.limit(1);
 
-		if (!comp) {
-			return fail(403, { error: 'Only the company owner can adjust permissions.' });
+		if (!memberRow) {
+			return fail(404, { error: 'Company member not found.' });
 		}
 
-		await db
-			.update(companyMemberTable)
-			.set({ canManageCategories, updatedAt: new Date() })
-			.where(and(eq(companyMemberTable.id, memberId), eq(companyMemberTable.companyId, companyId)));
+		await authCtx.db.batch([
+			authCtx.db
+				.update(companyMemberTable)
+				.set({ canManageCategories })
+				.where(eq(companyMemberTable.id, memberId)),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'MEMBER_UPDATED',
+				targetType: 'company_member',
+				targetId: memberId,
+				metadata: { canManageCategories }
+			})
+		]);
+
+		return { success: true };
+	},
+
+	removeMember: async ({ request, locals, platform }) => {
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(RemoveMemberSchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			memberId: String(formRes.data.get('memberId') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid company and member IDs are required.' });
+		}
+
+		const { companyId, memberId } = parsed.output;
+		if (!(await isCompanyOwner(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'Only the company owner can remove members.' });
+		}
+
+		const [memberRow] = await authCtx.db
+			.select({ id: companyMemberTable.id })
+			.from(companyMemberTable)
+			.where(and(eq(companyMemberTable.id, memberId), eq(companyMemberTable.companyId, companyId)))
+			.limit(1);
+
+		if (!memberRow) {
+			return fail(404, { error: 'Company member not found.' });
+		}
+
+		await authCtx.db.batch([
+			authCtx.db.delete(companyMemberTable).where(eq(companyMemberTable.id, memberId)),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'MEMBER_REMOVED',
+				targetType: 'company_member',
+				targetId: memberId
+			})
+		]);
 
 		return { success: true };
 	},
 
 	createCategory: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(CreateCategorySchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			name: String(formRes.data.get('name') ?? ''),
+			monthlyTargetCents: formRes.data.get('monthlyTargetCents'),
+			colorHex: String(formRes.data.get('colorHex') ?? '#0B2240').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid category details.' });
 		}
 
-		const data = await request.formData();
-		const companyId = String(data.get('companyId') || '');
-		const name = String(data.get('name') || '').trim();
-		const monthlyTargetCents = Number(data.get('monthlyTargetCents') || 0);
-		const colorHex = String(data.get('colorHex') || '#0B2240').trim();
-
-		if (!name) {
-			return fail(400, { error: 'Category name is required.' });
-		}
-		if (isNaN(monthlyTargetCents) || monthlyTargetCents < 0) {
-			return fail(400, { error: 'Monthly budget target cannot be negative.' });
+		const { companyId, name, monthlyTargetCents, colorHex } = parsed.output;
+		if (!(await checkCanManageCategories(authCtx.db, companyId, authCtx.user.id))) {
+			return fail(403, { error: 'You do not have permission to manage categories.' });
 		}
 
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			const allowed = await checkCanManageCategories(db, companyId, locals.user.id);
-			if (!allowed) {
-				return fail(403, {
-					error: 'You do not have permission to manage categories for this company.'
-				});
-			}
-
-			await db.insert(categoryTable).values({
-				id: crypto.randomUUID(),
+		const categoryId = crypto.randomUUID();
+		await authCtx.db.batch([
+			authCtx.db.insert(categoryTable).values({
+				id: categoryId,
 				companyId,
 				name,
-				monthlyTargetCents: Math.round(monthlyTargetCents),
+				monthlyTargetCents,
 				colorHex
-			});
-		}
+			}),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'CATEGORY_CREATED',
+				targetType: 'category',
+				targetId: categoryId,
+				metadata: { name, monthlyTargetCents }
+			})
+		]);
 
-		return { success: true };
+		return { success: true, categoryId };
 	},
 
 	updateCategory: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(UpdateCategorySchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			name: String(formRes.data.get('name') ?? ''),
+			monthlyTargetCents: formRes.data.get('monthlyTargetCents'),
+			colorHex: String(formRes.data.get('colorHex') ?? '#0B2240').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid category details.' });
 		}
 
-		const data = await request.formData();
-		const categoryId = String(data.get('id') || '');
-		const name = String(data.get('name') || '').trim();
-		const monthlyTargetCents = Number(data.get('monthlyTargetCents') || 0);
-		const colorHex = String(data.get('colorHex') || '#0B2240').trim();
-
-		if (!categoryId || !name) {
-			return fail(400, { error: 'Category ID and name are required.' });
-		}
-		if (isNaN(monthlyTargetCents) || monthlyTargetCents < 0) {
-			return fail(400, { error: 'Monthly budget target cannot be negative.' });
+		const { id: categoryId, companyId, name, monthlyTargetCents, colorHex } = parsed.output;
+		if (!(await checkCanManageCategories(authCtx.db, companyId, authCtx.user.id))) {
+			return fail(403, { error: 'You do not have permission to manage categories.' });
 		}
 
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			const [cat] = await db
-				.select()
-				.from(categoryTable)
-				.where(eq(categoryTable.id, categoryId))
-				.limit(1);
+		const [existing] = await authCtx.db
+			.select({ id: categoryTable.id })
+			.from(categoryTable)
+			.where(and(eq(categoryTable.id, categoryId), eq(categoryTable.companyId, companyId)))
+			.limit(1);
 
-			if (!cat) {
-				return fail(404, { error: 'Category not found.' });
-			}
+		if (!existing) {
+			return fail(404, { error: 'Category not found for this company.' });
+		}
 
-			const allowed = await checkCanManageCategories(db, cat.companyId, locals.user.id);
-			if (!allowed) {
-				return fail(403, {
-					error: 'You do not have permission to manage categories for this company.'
-				});
-			}
-
-			await db
+		await authCtx.db.batch([
+			authCtx.db
 				.update(categoryTable)
-				.set({
-					name,
-					monthlyTargetCents: Math.round(monthlyTargetCents),
-					colorHex,
-					updatedAt: new Date()
-				})
-				.where(eq(categoryTable.id, categoryId));
-		}
+				.set({ name, monthlyTargetCents, colorHex, updatedAt: new Date() })
+				.where(eq(categoryTable.id, categoryId)),
+			buildAuditLogInsert(authCtx.db, {
+				actorUserId: authCtx.user.id,
+				companyId,
+				action: 'CATEGORY_UPDATED',
+				targetType: 'category',
+				targetId: categoryId,
+				metadata: { name, monthlyTargetCents }
+			})
+		]);
 
 		return { success: true };
 	},
 
 	deleteCategory: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(DeleteCategorySchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			companyId: String(formRes.data.get('companyId') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid category and company IDs are required.' });
 		}
 
-		const data = await request.formData();
-		const categoryId = String(data.get('id') || '');
-
-		if (!categoryId) {
-			return fail(400, { error: 'Category ID is required.' });
+		const { id: categoryId, companyId } = parsed.output;
+		if (!(await checkCanManageCategories(authCtx.db, companyId, authCtx.user.id))) {
+			return fail(403, { error: 'You do not have permission to delete categories.' });
 		}
 
-		if (platform?.env?.DB) {
-			const db = getDb(platform.env.DB);
-			const [cat] = await db
-				.select()
-				.from(categoryTable)
-				.where(eq(categoryTable.id, categoryId))
-				.limit(1);
+		const [existing] = await authCtx.db
+			.select({ id: categoryTable.id, name: categoryTable.name })
+			.from(categoryTable)
+			.where(and(eq(categoryTable.id, categoryId), eq(categoryTable.companyId, companyId)))
+			.limit(1);
 
-			if (!cat) {
-				return fail(404, { error: 'Category not found.' });
-			}
+		if (!existing) {
+			return fail(404, { error: 'Category not found for this company.' });
+		}
 
-			const allowed = await checkCanManageCategories(db, cat.companyId, locals.user.id);
-			if (!allowed) {
-				return fail(403, {
-					error: 'You do not have permission to manage categories for this company.'
+		const [usageRow] = await authCtx.db
+			.select({ count: sql<number>`count(*)` })
+			.from(expenseTable)
+			.where(eq(expenseTable.categoryId, categoryId));
+
+		if (Number(usageRow?.count ?? 0) > 0) {
+			return fail(409, {
+				error: 'Cannot delete a category that has recorded expenses. Reassign them first.'
+			});
+		}
+
+		try {
+			await authCtx.db.batch([
+				authCtx.db.delete(categoryTable).where(eq(categoryTable.id, categoryId)),
+				buildAuditLogInsert(authCtx.db, {
+					actorUserId: authCtx.user.id,
+					companyId,
+					action: 'CATEGORY_DELETED',
+					targetType: 'category',
+					targetId: categoryId,
+					metadata: { name: existing.name }
+				})
+			]);
+		} catch (err) {
+			const message = err instanceof Error ? err.message : '';
+			if (/FOREIGN KEY|constraint/i.test(message)) {
+				return fail(409, {
+					error: 'Cannot delete a category that has recorded expenses. Reassign them first.'
 				});
 			}
-
-			// Check if any expenses are linked to this category
-			const linkedExpenses = await db
-				.select()
-				.from(expenseTable)
-				.where(eq(expenseTable.categoryId, categoryId))
-				.limit(1);
-
-			if (linkedExpenses.length > 0) {
-				return fail(400, {
-					error:
-						'Cannot delete category that has existing expenses attached. Reassign or delete expenses first.'
-				});
-			}
-
-			await db.delete(categoryTable).where(eq(categoryTable.id, categoryId));
+			throw err;
 		}
 
 		return { success: true };
 	},
 
 	createPaymentAccount: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const isDefaultRaw = formRes.data.get('isDefault');
+		const parsed = v.safeParse(CreateCardSchema, {
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			name: String(formRes.data.get('name') ?? ''),
+			cardNumber: formRes.data.get('cardNumber'),
+			isDefault: isDefaultRaw === 'true' || isDefaultRaw === 'on'
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid payment account details.' });
 		}
 
-		const data = await request.formData();
-		const companyId = String(data.get('companyId') || '');
-		const name = String(data.get('name') || '').trim();
-		const cardNumber = String(data.get('cardNumber') || '').trim() || null;
-		const isDefault = data.get('isDefault') === 'true' || data.get('isDefault') === 'on';
-
-		if (!companyId || !name) {
-			return fail(400, { error: 'Payment card or account name is required.' });
+		const { companyId, name, cardNumber, isDefault } = parsed.output;
+		if (!(await hasCompanyAccess(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'You do not have access to this company.' });
 		}
 
-		if (name.length < 2) {
-			return fail(400, { error: 'Card or account name must be at least 2 characters.' });
-		}
-
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		// Must be entity owner
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, locals.user.id)))
-			.limit(1);
-
-		if (!comp) {
-			return fail(403, { error: 'Only the entity owner can manage payment cards.' });
-		}
-
-		// Check existing cards for this company
-		const existingCards = await db
-			.select()
-			.from(paymentAccountTable)
-			.where(eq(paymentAccountTable.companyId, companyId));
-
-		// If user selected isDefault OR this is the first card for the entity, make it default
-		const shouldBeDefault = isDefault || existingCards.length === 0;
-
-		if (shouldBeDefault && existingCards.length > 0) {
-			// Clear existing defaults for this company
-			await db
-				.update(paymentAccountTable)
-				.set({ isDefault: false, updatedAt: new Date() })
-				.where(eq(paymentAccountTable.companyId, companyId));
-		}
-
-		await db.insert(paymentAccountTable).values({
-			id: crypto.randomUUID(),
+		const accountId = crypto.randomUUID();
+		const insertOp = authCtx.db.insert(paymentAccountTable).values({
+			id: accountId,
 			companyId,
 			name,
 			cardNumber,
-			isDefault: shouldBeDefault
+			isDefault
 		});
 
-		return { success: true, accountCreated: true };
+		if (isDefault) {
+			await authCtx.db.batch([
+				authCtx.db
+					.update(paymentAccountTable)
+					.set({ isDefault: false, updatedAt: new Date() })
+					.where(eq(paymentAccountTable.companyId, companyId)),
+				insertOp
+			]);
+		} else {
+			await insertOp;
+		}
+
+		return { success: true, accountId };
 	},
 
 	updatePaymentAccount: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const isDefaultRaw = formRes.data.get('isDefault');
+		const parsed = v.safeParse(UpdateCardSchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			companyId: String(formRes.data.get('companyId') ?? '').trim(),
+			name: String(formRes.data.get('name') ?? ''),
+			cardNumber: formRes.data.get('cardNumber'),
+			isDefault: isDefaultRaw === 'true' || isDefaultRaw === 'on'
+		});
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid payment account details.' });
 		}
 
-		const data = await request.formData();
-		const id = String(data.get('id') || '');
-		const name = String(data.get('name') || '').trim();
-		const cardNumber = String(data.get('cardNumber') || '').trim() || null;
-
-		if (!id || !name) {
-			return fail(400, { error: 'Card ID and name are required.' });
+		const { id: accountId, companyId, name, cardNumber, isDefault } = parsed.output;
+		if (!(await hasCompanyAccess(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'You do not have access to this company.' });
 		}
 
-		if (name.length < 2) {
-			return fail(400, { error: 'Card or account name must be at least 2 characters.' });
-		}
-
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		const [card] = await db
-			.select()
+		const [existing] = await authCtx.db
+			.select({ id: paymentAccountTable.id })
 			.from(paymentAccountTable)
-			.where(eq(paymentAccountTable.id, id))
+			.where(
+				and(eq(paymentAccountTable.id, accountId), eq(paymentAccountTable.companyId, companyId))
+			)
 			.limit(1);
 
-		if (!card) {
-			return fail(404, { error: 'Payment card not found.' });
+		if (!existing) {
+			return fail(404, { error: 'Payment account not found for this company.' });
 		}
 
-		// Verify owner of company
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, card.companyId), eq(companyTable.ownerUserId, locals.user.id)))
-			.limit(1);
-
-		if (!comp) {
-			return fail(403, { error: 'Only the entity owner can manage payment cards.' });
-		}
-
-		await db
+		const updateOp = authCtx.db
 			.update(paymentAccountTable)
-			.set({ name, cardNumber, updatedAt: new Date() })
-			.where(eq(paymentAccountTable.id, id));
+			.set({ name, cardNumber, isDefault, updatedAt: new Date() })
+			.where(eq(paymentAccountTable.id, accountId));
 
-		return { success: true };
-	},
-
-	deletePaymentAccount: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
-		}
-
-		const data = await request.formData();
-		const id = String(data.get('id') || '');
-
-		if (!id) {
-			return fail(400, { error: 'Card ID is required.' });
-		}
-
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		const [card] = await db
-			.select()
-			.from(paymentAccountTable)
-			.where(eq(paymentAccountTable.id, id))
-			.limit(1);
-
-		if (!card) {
-			return fail(404, { error: 'Payment card not found.' });
-		}
-
-		// Verify owner of company
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, card.companyId), eq(companyTable.ownerUserId, locals.user.id)))
-			.limit(1);
-
-		if (!comp) {
-			return fail(403, { error: 'Only the entity owner can manage payment cards.' });
-		}
-
-		// Check count of cards for this company
-		const allCards = await db
-			.select()
-			.from(paymentAccountTable)
-			.where(eq(paymentAccountTable.companyId, card.companyId))
-			.orderBy(asc(paymentAccountTable.createdAt));
-
-		if (allCards.length <= 1) {
-			return fail(400, {
-				error:
-					'Cannot delete the only payment card. Every company or personal profile must maintain at least one payment method.'
-			});
-		}
-
-		// If the card being deleted was default, promote the oldest remaining card to default
-		if (card.isDefault) {
-			const nextDefault = allCards.find((c) => c.id !== card.id);
-			if (nextDefault) {
-				await db
+		if (isDefault) {
+			await authCtx.db.batch([
+				authCtx.db
 					.update(paymentAccountTable)
-					.set({ isDefault: true, updatedAt: new Date() })
-					.where(eq(paymentAccountTable.id, nextDefault.id));
-			}
+					.set({ isDefault: false, updatedAt: new Date() })
+					.where(eq(paymentAccountTable.companyId, companyId)),
+				updateOp
+			]);
+		} else {
+			await updateOp;
 		}
-
-		await db.delete(paymentAccountTable).where(eq(paymentAccountTable.id, id));
 
 		return { success: true };
 	},
 
 	setDefaultPaymentAccount: async ({ request, locals, platform }) => {
-		if (!locals.user) {
-			throw redirect(303, '/login');
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(SetDefaultCardSchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			companyId: String(formRes.data.get('companyId') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid account and company IDs are required.' });
 		}
 
-		const data = await request.formData();
-		const id = String(data.get('id') || '');
-
-		if (!id) {
-			return fail(400, { error: 'Card ID is required.' });
+		const { id: accountId, companyId } = parsed.output;
+		if (!(await hasCompanyAccess(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'You do not have access to this company.' });
 		}
 
-		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
-		}
-
-		const db = getDb(platform.env.DB);
-
-		const [card] = await db
-			.select()
+		const [existing] = await authCtx.db
+			.select({ id: paymentAccountTable.id })
 			.from(paymentAccountTable)
-			.where(eq(paymentAccountTable.id, id))
+			.where(
+				and(eq(paymentAccountTable.id, accountId), eq(paymentAccountTable.companyId, companyId))
+			)
 			.limit(1);
 
-		if (!card) {
-			return fail(404, { error: 'Payment card not found.' });
+		if (!existing) {
+			return fail(404, { error: 'Payment account not found for this company.' });
 		}
 
-		// Verify owner of company
-		const [comp] = await db
-			.select()
-			.from(companyTable)
-			.where(and(eq(companyTable.id, card.companyId), eq(companyTable.ownerUserId, locals.user.id)))
+		await authCtx.db.batch([
+			authCtx.db
+				.update(paymentAccountTable)
+				.set({ isDefault: false, updatedAt: new Date() })
+				.where(eq(paymentAccountTable.companyId, companyId)),
+			authCtx.db
+				.update(paymentAccountTable)
+				.set({ isDefault: true, updatedAt: new Date() })
+				.where(eq(paymentAccountTable.id, accountId))
+		]);
+
+		return { success: true };
+	},
+
+	deletePaymentAccount: async ({ request, locals, platform }) => {
+		const authCtx = requireAuthedDb(locals, platform);
+		if (authCtx.error) return authCtx.error;
+		const formRes = await parseForm(request);
+		if (formRes.error) return formRes.error;
+
+		const parsed = v.safeParse(DeleteCardSchema, {
+			id: String(formRes.data.get('id') ?? '').trim(),
+			companyId: String(formRes.data.get('companyId') ?? '').trim()
+		});
+		if (!parsed.success) {
+			return fail(400, { error: 'Valid account and company IDs are required.' });
+		}
+
+		const { id: accountId, companyId } = parsed.output;
+		if (!(await hasCompanyAccess(authCtx.db, authCtx.user.id, companyId))) {
+			return fail(403, { error: 'You do not have access to this company.' });
+		}
+
+		const [existing] = await authCtx.db
+			.select({ id: paymentAccountTable.id })
+			.from(paymentAccountTable)
+			.where(
+				and(eq(paymentAccountTable.id, accountId), eq(paymentAccountTable.companyId, companyId))
+			)
 			.limit(1);
 
-		if (!comp) {
-			return fail(403, { error: 'Only the entity owner can manage payment cards.' });
+		if (!existing) {
+			return fail(404, { error: 'Payment account not found for this company.' });
 		}
 
-		// Reset all cards for this company to isDefault = false
-		await db
-			.update(paymentAccountTable)
-			.set({ isDefault: false, updatedAt: new Date() })
-			.where(eq(paymentAccountTable.companyId, card.companyId));
-
-		// Set target card to isDefault = true
-		await db
-			.update(paymentAccountTable)
-			.set({ isDefault: true, updatedAt: new Date() })
-			.where(eq(paymentAccountTable.id, id));
-
+		await authCtx.db.delete(paymentAccountTable).where(eq(paymentAccountTable.id, accountId));
 		return { success: true };
 	}
 };
