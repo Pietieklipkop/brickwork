@@ -157,7 +157,7 @@ Upon receiving the user's deployment request:
    ```
 3. Confirm the Cloudflare Workers edge deployment finishes successfully.
 4. Validate edge endpoints and service health at:  
-   `https://brickwork.stefanvandyk3.workers.dev`
+   `https://brickwork.dialogdev.net`
 5. Report the live deployment confirmation and verification summary to the user.
 
 ---
@@ -176,7 +176,7 @@ Deployments target the following production configuration:
 | :---------------------- | :---------------------------------------------- | :--------------------------------------------- |
 | **Worker Service**      | `brickwork`                                     | SvelteKit Cloudflare Workers runtime           |
 | **Cloudflare Account**  | `bdd114ffa4f8ffaaf8b1c9bb4ee1bc85`              | Primary tenant account                         |
-| **Production URL**      | `https://brickwork.stefanvandyk3.workers.dev`   | Edge CDN endpoint                              |
+| **Production URL**      | `https://brickwork.dialogdev.net`               | Edge CDN custom domain                         |
 | **D1 Database Binding** | `DB` (`brickwork-db`)                           | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54`   |
 | **R2 Bucket Binding**   | `RECEIPTS_BUCKET` (`brickwork-receipts`)        | Private asset store with 5-year SARS retention |
 | **Workers AI Binding**  | `AI` (`@cf/meta/llama-3.2-11b-vision-instruct`) | Vision OCR extraction model                    |

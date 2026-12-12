@@ -11,20 +11,18 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 	it('identifies local origins vs production origins', () => {
 		expect(isLocalOrigin('http://localhost:5173')).toBe(true);
 		expect(isLocalOrigin('http://127.0.0.1:4173')).toBe(true);
-		expect(isLocalOrigin('https://brickwork.stefanvandyk3.workers.dev')).toBe(false);
+		expect(isLocalOrigin('https://brickwork.dialogdev.net')).toBe(false);
 	});
 
 	it('resolves site key strictly for localhost fallback or env override', () => {
 		expect(resolveTurnstileSiteKey(undefined, 'http://localhost:4173')).toBe(
 			TURNSTILE_TEST_SITE_KEY
 		);
-		expect(resolveTurnstileSiteKey(undefined, 'https://brickwork.stefanvandyk3.workers.dev')).toBe(
-			''
-		);
+		expect(resolveTurnstileSiteKey(undefined, 'https://brickwork.dialogdev.net')).toBe('');
 		expect(
 			resolveTurnstileSiteKey(
 				{ PUBLIC_TURNSTILE_SITE_KEY: '0xProdSiteKey' },
-				'https://brickwork.stefanvandyk3.workers.dev'
+				'https://brickwork.dialogdev.net'
 			)
 		).toBe('0xProdSiteKey');
 	});
@@ -34,7 +32,7 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 			token: 'some-token',
 			expectedAction: 'login',
 			clientIp: '1.2.3.4',
-			requestOrigin: 'https://brickwork.stefanvandyk3.workers.dev'
+			requestOrigin: 'https://brickwork.dialogdev.net'
 		});
 		expect(res.success).toBe(false);
 	});
@@ -55,7 +53,7 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 				new Response(
 					JSON.stringify({
 						success: true,
-						hostname: 'brickwork.stefanvandyk3.workers.dev',
+						hostname: 'brickwork.dialogdev.net',
 						action: 'login'
 					}),
 					{ status: 200 }
@@ -67,7 +65,7 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 			token: 'live-token',
 			expectedAction: 'login',
 			clientIp: '1.2.3.4',
-			requestOrigin: 'https://brickwork.stefanvandyk3.workers.dev',
+			requestOrigin: 'https://brickwork.dialogdev.net',
 			secretKey: '0xRealSecret',
 			fetchFn: mockFetch
 		});
@@ -77,7 +75,7 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 			token: 'live-token',
 			expectedAction: 'register',
 			clientIp: '1.2.3.4',
-			requestOrigin: 'https://brickwork.stefanvandyk3.workers.dev',
+			requestOrigin: 'https://brickwork.dialogdev.net',
 			secretKey: '0xRealSecret',
 			fetchFn: mockFetch
 		});

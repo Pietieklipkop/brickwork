@@ -31,7 +31,7 @@ export const createAuth = (
 						'http://127.0.0.1:5173',
 						'http://127.0.0.1:4173'
 					]
-				: ['https://*.stefanvandyk3.workers.dev'])
+				: [])
 		])
 	);
 

@@ -52,4 +52,4 @@ Every slice PR must pass all 6 CI gates before merge:
 - [ ] Remote `d1_migrations` reconciled before applying `0005_*.sql` (`pnpm exec wrangler d1 migrations apply DB --remote`)
 - [ ] Secrets provisioned (`BETTER_AUTH_SECRET`, `TURNSTILE_SECRET_KEY`)
 - [ ] Explicit user deployment authorization received before `pnpm exec wrangler deploy` from `main`
-- [ ] Post-deploy health check verified at `https://brickwork.stefanvandyk3.workers.dev` and logged in [RELEASE_GUIDELINES.md](./RELEASE_GUIDELINES.md)
+- [ ] Post-deploy health check verified at `https://brickwork.dialogdev.net` and logged in [RELEASE_GUIDELINES.md](./RELEASE_GUIDELINES.md)

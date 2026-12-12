@@ -24,13 +24,10 @@ export function resolveTurnstileSiteKey(
 	env: { PUBLIC_TURNSTILE_SITE_KEY?: string } | undefined,
 	origin: string
 ): string {
-	if (env?.PUBLIC_TURNSTILE_SITE_KEY) {
-		return env.PUBLIC_TURNSTILE_SITE_KEY;
-	}
 	if (isLocalOrigin(origin)) {
 		return TURNSTILE_TEST_SITE_KEY;
 	}
-	return '';
+	return env?.PUBLIC_TURNSTILE_SITE_KEY || '';
 }
 
 export interface VerifyTurnstileParams {

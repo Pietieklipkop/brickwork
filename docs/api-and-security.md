@@ -14,7 +14,7 @@
 - Configured with:
   - `appName: 'Brickwork'`
   - `baseURL: env.APP_URL || origin`
-  - `trustedOrigins`: `[env.APP_URL, ...(isLocalDev ? ['http://localhost:5173'] : [])]` (and dynamic `*.workers.dev` preview origin validation when `preview_urls: true`).
+  - `trustedOrigins`: `[env.APP_URL, ...(isLocalDev ? ['http://localhost:5173', 'http://localhost:4173'] : [])]` (custom domain `https://brickwork.dialogdev.net`; `workers_dev` and `preview_urls` disabled).
   - `advanced: { useSecureCookies: !isLocalDev }` (ensures `Secure` cookies in all non-local Workers environments regardless of `NODE_ENV`).
   - `emailAndPassword: { enabled: true, requireEmailVerification: false }`
   - Password reset hashing uses `hashPassword` from `better-auth/crypto` so `/reset-password` hashes match Better Auth's exact credential format.
