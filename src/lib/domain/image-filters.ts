@@ -12,24 +12,24 @@
 
 import {
 	dewarpQuadCanvas,
+	fitWithinMaxDimension,
 	isConvexQuad,
-	type Quad,
-	type Point,
-	detectReceiptQuad,
-	orderQuadPoints,
-	smoothQuad,
-	quadMovement
+	MAX_SCANNER_DIMENSION,
+	type Quad
 } from './document-scanner';
 export {
 	dewarpQuadCanvas,
 	isConvexQuad,
-	type Quad,
-	type Point,
 	detectReceiptQuad,
 	orderQuadPoints,
 	smoothQuad,
-	quadMovement
-};
+	quadMovement,
+	type Quad,
+	type Point
+} from './document-scanner';
+
+export const MAX_CLIENT_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB pre-compression limit (US-009)
+export const MAX_CLIENT_OCR_BYTES = 2 * 1024 * 1024; // 2 MB /api/extract limit (US-010)
 
 export interface CropRect {
 	sx: number;
@@ -100,6 +100,9 @@ export function calculateReticleCrop(
  * Converts standard RGBA pixel data to an 8-bit grayscale luminance array using Rec. 601 coefficients.
  */
 export function toGrayscale(rgba: Uint8ClampedArray, width: number, height: number): Uint8Array {
+	if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
+		return new Uint8Array(0);
+	}
 	const totalPixels = width * height;
 	const gray = new Uint8Array(totalPixels);
 
@@ -124,16 +127,22 @@ export function removeShadowsAdaptive(
 	height: number,
 	blockSize?: number
 ): Uint8Array {
+	if (width <= 0 || height <= 0 || gray.length < width * height) {
+		return new Uint8Array(0);
+	}
 	const output = new Uint8Array(width * height);
-	if (width <= 0 || height <= 0) return output;
 
 	// Choose block size roughly 1/24th of the shortest dimension (min 16px, max 64px)
 	const minDim = Math.min(width, height);
-	const bs = blockSize ?? Math.max(16, Math.min(64, Math.floor(minDim / 24)));
+	const bs =
+		blockSize !== undefined && Number.isFinite(blockSize) && blockSize > 0
+			? Math.max(1, Math.floor(blockSize))
+			: Math.max(16, Math.min(64, Math.floor(minDim / 24)));
 
 	const gridCols = Math.ceil(width / bs);
 	const gridRows = Math.ceil(height / bs);
 	const bgGrid = new Float32Array(gridCols * gridRows);
+	const hist = new Int32Array(256);
 
 	// 1. In each block, estimate the local background (paper) level as the 90th percentile
 	for (let gy = 0; gy < gridRows; gy++) {
@@ -144,8 +153,7 @@ export function removeShadowsAdaptive(
 			const startX = gx * bs;
 			const endX = Math.min(width, startX + bs);
 
-			// Collect histogram for this block
-			const hist = new Int32Array(256);
+			hist.fill(0);
 			let count = 0;
 
 			for (let y = startY; y < endY; y++) {
@@ -222,9 +230,11 @@ export function autoLevelsContrast(
 	lowCutPercent = 0.02,
 	highCutPercent = 0.98
 ): Uint8Array {
+	if (width <= 0 || height <= 0 || gray.length < width * height) {
+		return new Uint8Array(0);
+	}
 	const totalPixels = width * height;
 	const output = new Uint8Array(totalPixels);
-	if (totalPixels === 0) return output;
 
 	const hist = new Int32Array(256);
 	for (let i = 0; i < totalPixels; i++) {
@@ -235,13 +245,15 @@ export function autoLevelsContrast(
 	const highTarget = Math.floor(totalPixels * highCutPercent);
 
 	let acc = 0;
+	let lowFound = false;
 	let lowVal = 0;
 	let highVal = 255;
 
 	for (let v = 0; v < 256; v++) {
 		acc += hist[v];
-		if (lowVal === 0 && acc >= lowTarget) {
+		if (!lowFound && acc >= lowTarget) {
 			lowVal = v;
+			lowFound = true;
 		}
 		if (acc >= highTarget) {
 			highVal = v;
@@ -250,8 +262,8 @@ export function autoLevelsContrast(
 	}
 
 	if (highVal <= lowVal + 15) {
-		// Low dynamic range or uniform image, return as-is
-		output.set(gray);
+		// Low dynamic range or uniform image, return as-is (sliced to totalPixels)
+		output.set(gray.subarray(0, totalPixels));
 		return output;
 	}
 
@@ -281,10 +293,13 @@ export function autoLevelsContrast(
  * and fine decimal points.
  */
 export function applySharpenFilter(gray: Uint8Array, width: number, height: number): Uint8Array {
+	if (width <= 0 || height <= 0 || gray.length < width * height) {
+		return new Uint8Array(0);
+	}
 	const totalPixels = width * height;
 	const output = new Uint8Array(totalPixels);
 	if (width < 3 || height < 3) {
-		output.set(gray);
+		output.set(gray.subarray(0, totalPixels));
 		return output;
 	}
 
@@ -328,6 +343,9 @@ export function enhanceReceiptPixels(
 	width: number,
 	height: number
 ): Uint8ClampedArray {
+	if (width <= 0 || height <= 0 || rgba.length < width * height * 4) {
+		return new Uint8ClampedArray(0);
+	}
 	const gray = toGrayscale(rgba, width, height);
 	const shadowRemoved = removeShadowsAdaptive(gray, width, height);
 	const contrasted = autoLevelsContrast(shadowRemoved, width, height);
@@ -356,7 +374,7 @@ export function detectDocumentBoundingBox(
 	width: number,
 	height: number
 ): BoundingBox | null {
-	if (width < 30 || height < 30) return null;
+	if (width < 30 || height < 30 || gray.length < width * height) return null;
 
 	// Downsample to a small grid (e.g. 64x64) to find high-intensity rectangular clusters
 	const downCols = 40;
@@ -441,15 +459,20 @@ export function detectDocumentBoundingBox(
  * Returns a new canvas with the filtered result.
  */
 export function applyOcrFiltersToCanvas(sourceCanvas: HTMLCanvasElement): HTMLCanvasElement {
+	if (sourceCanvas.width <= 0 || sourceCanvas.height <= 0) return sourceCanvas;
+	const srcCtx = sourceCanvas.getContext('2d');
+	if (!srcCtx) return sourceCanvas;
+
 	const outCanvas = document.createElement('canvas');
 	outCanvas.width = sourceCanvas.width;
 	outCanvas.height = sourceCanvas.height;
 
 	const ctx = outCanvas.getContext('2d');
-	if (!ctx) return sourceCanvas;
-
-	const srcCtx = sourceCanvas.getContext('2d');
-	if (!srcCtx) return sourceCanvas;
+	if (!ctx) {
+		outCanvas.width = 0;
+		outCanvas.height = 0;
+		return sourceCanvas;
+	}
 
 	const imgData = srcCtx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
 	const enhancedRgba = enhanceReceiptPixels(imgData.data, sourceCanvas.width, sourceCanvas.height);
@@ -468,7 +491,7 @@ export function cropVideoToReticle(
 	video: HTMLVideoElement | HTMLCanvasElement,
 	containerEl: HTMLElement,
 	reticleEl: HTMLElement,
-	maxDim = 1600
+	maxDim = MAX_SCANNER_DIMENSION
 ): HTMLCanvasElement {
 	const containerRect = containerEl.getBoundingClientRect();
 	const reticleRect = reticleEl.getBoundingClientRect();
@@ -486,19 +509,11 @@ export function cropVideoToReticle(
 		0.05
 	);
 
-	// Scale down if cropped region is larger than maxDim, preserving aspect ratio
-	let targetWidth = crop.sw;
-	let targetHeight = crop.sh;
-
-	if (targetWidth > maxDim || targetHeight > maxDim) {
-		if (targetWidth > targetHeight) {
-			targetHeight = Math.round((targetHeight * maxDim) / targetWidth);
-			targetWidth = maxDim;
-		} else {
-			targetWidth = Math.round((targetWidth * maxDim) / targetHeight);
-			targetHeight = maxDim;
-		}
-	}
+	const { width: targetWidth, height: targetHeight } = fitWithinMaxDimension(
+		crop.sw,
+		crop.sh,
+		maxDim
+	);
 
 	const canvas = document.createElement('canvas');
 	canvas.width = targetWidth;
@@ -512,12 +527,58 @@ export function cropVideoToReticle(
 	return canvas;
 }
 
+function canvasToBlob(canvas: HTMLCanvasElement, mime: string, quality: number): Promise<Blob> {
+	return new Promise((resolve, reject) => {
+		canvas.toBlob(
+			(b) => (b ? resolve(b) : reject(new Error(`Failed to export ${mime} image blob`))),
+			mime,
+			quality
+		);
+	});
+}
+
 /**
- * Dual-stream processor for live camera snapshots.
- * Returns:
- * - originalFile: High-quality natural color cropped receipt (for Cloudflare R2 permanent record)
- * - ocrFile: Preprocessed, shadow-free, high-contrast image (for Workers AI OCR extraction)
- * - previewUrl: Blob URL for immediate UI review
+ * Re-encodes cropped & enhanced canvases into dual-stream WebP + JPEG Files.
+ * Re-encoding through canvas strips EXIF/GPS metadata (`US-009`), and JPEG quality
+ * steps down automatically if needed to stay within `MAX_CLIENT_OCR_BYTES` (2 MB).
+ */
+async function exportDualStreamBlobs(
+	originalCanvas: HTMLCanvasElement,
+	enhancedCanvas: HTMLCanvasElement,
+	originalName: string,
+	ocrName: string
+): Promise<{ originalFile: File; ocrFile: File; previewUrl: string }> {
+	const originalBlob = await canvasToBlob(originalCanvas, 'image/webp', 0.85);
+
+	let ocrBlob = await canvasToBlob(enhancedCanvas, 'image/jpeg', 0.92);
+	for (const fallbackQuality of [0.78, 0.62, 0.45]) {
+		if (ocrBlob.size <= MAX_CLIENT_OCR_BYTES) break;
+		ocrBlob = await canvasToBlob(enhancedCanvas, 'image/jpeg', fallbackQuality);
+	}
+
+	const originalFile = new File([originalBlob], originalName, { type: 'image/webp' });
+	const ocrFile = new File([ocrBlob], ocrName, { type: 'image/jpeg' });
+	const previewUrl = URL.createObjectURL(originalBlob);
+	return { originalFile, ocrFile, previewUrl };
+}
+
+function createScaledFallbackCanvas(
+	video: HTMLVideoElement | HTMLCanvasElement,
+	maxDim = MAX_SCANNER_DIMENSION
+): HTMLCanvasElement {
+	const srcW = ('videoWidth' in video ? video.videoWidth : video.width) || 1280;
+	const srcH = ('videoHeight' in video ? video.videoHeight : video.height) || 720;
+	const { width: targetW, height: targetH } = fitWithinMaxDimension(srcW, srcH, maxDim);
+	const canvas = document.createElement('canvas');
+	canvas.width = targetW;
+	canvas.height = targetH;
+	const ctx = canvas.getContext('2d');
+	if (ctx) ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+	return canvas;
+}
+
+/**
+ * Dual-stream processor for live camera snapshots with homography fallback.
  */
 export async function processReceiptSnapshot(
 	video: HTMLVideoElement | HTMLCanvasElement,
@@ -525,131 +586,105 @@ export async function processReceiptSnapshot(
 	reticleEl?: HTMLElement | null,
 	detectedQuad?: Quad | null
 ): Promise<{ originalFile: File; ocrFile: File; previewUrl: string }> {
-	let croppedCanvas: HTMLCanvasElement;
-
+	let croppedCanvas: HTMLCanvasElement | null = null;
 	if (detectedQuad && isConvexQuad(detectedQuad)) {
-		croppedCanvas = dewarpQuadCanvas(video, detectedQuad, true, 1600);
-	} else if (containerEl && reticleEl) {
-		croppedCanvas = cropVideoToReticle(video, containerEl, reticleEl, 1600);
-	} else {
-		croppedCanvas = document.createElement('canvas');
-		const w = ('videoWidth' in video ? video.videoWidth : video.width) || 1280;
-		const h = ('videoHeight' in video ? video.videoHeight : video.height) || 720;
-		croppedCanvas.width = w;
-		croppedCanvas.height = h;
-		const ctx = croppedCanvas.getContext('2d');
-		if (ctx) ctx.drawImage(video, 0, 0, w, h);
+		try {
+			croppedCanvas = dewarpQuadCanvas(video, detectedQuad, true, MAX_SCANNER_DIMENSION);
+		} catch (err) {
+			console.warn('Homography dewarp failed, falling back to reticle/frame crop:', err);
+		}
 	}
 
-	const enhancedCanvas = applyOcrFiltersToCanvas(croppedCanvas);
+	if (!croppedCanvas) {
+		croppedCanvas =
+			containerEl && reticleEl
+				? cropVideoToReticle(video, containerEl, reticleEl, MAX_SCANNER_DIMENSION)
+				: createScaledFallbackCanvas(video, MAX_SCANNER_DIMENSION);
+	}
 
+	let enhancedCanvas: HTMLCanvasElement | null = null;
 	const timestamp = Date.now();
 
-	// 1. Export clean color photo for R2
-	const originalBlob = await new Promise<Blob>((resolve, reject) => {
-		croppedCanvas.toBlob(
-			(b) => (b ? resolve(b) : reject(new Error('Failed to create original image blob'))),
-			'image/webp',
-			0.85
+	try {
+		enhancedCanvas = applyOcrFiltersToCanvas(croppedCanvas);
+		return await exportDualStreamBlobs(
+			croppedCanvas,
+			enhancedCanvas,
+			`receipt_${timestamp}.webp`,
+			`receipt_ocr_${timestamp}.jpg`
 		);
-	});
-
-	// 2. Export high-contrast enhanced image for Workers AI OCR
-	const ocrBlob = await new Promise<Blob>((resolve, reject) => {
-		enhancedCanvas.toBlob(
-			(b) => (b ? resolve(b) : reject(new Error('Failed to create OCR image blob'))),
-			'image/jpeg',
-			0.92
-		);
-	});
-
-	const originalFile = new File([originalBlob], `receipt_${timestamp}.webp`, {
-		type: 'image/webp'
-	});
-	const ocrFile = new File([ocrBlob], `receipt_ocr_${timestamp}.jpg`, { type: 'image/jpeg' });
-	const previewUrl = URL.createObjectURL(originalBlob);
-
-	return { originalFile, ocrFile, previewUrl };
+	} finally {
+		croppedCanvas.width = 0;
+		croppedCanvas.height = 0;
+		if (enhancedCanvas && enhancedCanvas !== croppedCanvas) {
+			enhancedCanvas.width = 0;
+			enhancedCanvas.height = 0;
+		}
+	}
 }
 
+const ALLOWED_RASTER_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
 /**
- * Dual-stream processor for uploaded/dragged receipt images.
+ * Dual-stream processor for uploaded/dragged receipt images (`<= 10 MB`, EXIF-stripped).
  */
 export async function processUploadedImageFile(
 	file: File,
-	maxDim = 1600
+	maxDim = MAX_SCANNER_DIMENSION
 ): Promise<{ originalFile: File; ocrFile: File; previewUrl: string }> {
-	return new Promise((resolve, reject) => {
-		const img = new Image();
-		const reader = new FileReader();
+	if (file.size > MAX_CLIENT_UPLOAD_BYTES) {
+		throw new Error('Image exceeds the 10 MB upload limit.');
+	}
+	if (file.type && !ALLOWED_RASTER_MIMES.has(file.type)) {
+		throw new Error('Unsupported image format. Please upload a JPEG, PNG, or WebP receipt.');
+	}
 
-		reader.onload = (e) => {
-			img.onload = async () => {
-				try {
-					let w = img.width;
-					let h = img.height;
+	const objectUrl = URL.createObjectURL(file);
+	try {
+		const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const el = new Image();
+			el.onload = () => resolve(el);
+			el.onerror = () => reject(new Error('Failed to decode image file'));
+			el.src = objectUrl;
+		});
 
-					if (w > maxDim || h > maxDim) {
-						if (w > h) {
-							h = Math.round((h * maxDim) / w);
-							w = maxDim;
-						} else {
-							w = Math.round((w * maxDim) / h);
-							h = maxDim;
-						}
-					}
+		const rawW = img.naturalWidth || img.width;
+		const rawH = img.naturalHeight || img.height;
+		if (rawW <= 0 || rawH <= 0) {
+			throw new Error('Failed to decode image dimensions');
+		}
 
-					const canvas = document.createElement('canvas');
-					canvas.width = w;
-					canvas.height = h;
+		const { width: w, height: h } = fitWithinMaxDimension(rawW, rawH, maxDim);
+		const canvas = document.createElement('canvas');
+		canvas.width = w;
+		canvas.height = h;
+		let enhancedCanvas: HTMLCanvasElement | null = null;
 
-					const ctx = canvas.getContext('2d');
-					if (!ctx) throw new Error('Could not get canvas context');
+		try {
+			const ctx = canvas.getContext('2d');
+			if (!ctx) throw new Error('Could not get canvas context');
+			ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-					ctx.drawImage(img, 0, 0, w, h);
-
-					// Apply OCR filters
-					const enhancedCanvas = applyOcrFiltersToCanvas(canvas);
-
-					const timestamp = Date.now();
-
-					const originalBlob = await new Promise<Blob>((res, rej) => {
-						canvas.toBlob(
-							(b) => (b ? res(b) : rej(new Error('Failed to export uploaded image blob'))),
-							'image/webp',
-							0.85
-						);
-					});
-
-					const ocrBlob = await new Promise<Blob>((res, rej) => {
-						enhancedCanvas.toBlob(
-							(b) => (b ? res(b) : rej(new Error('Failed to export OCR image blob'))),
-							'image/jpeg',
-							0.92
-						);
-					});
-
-					const originalFile = new File([originalBlob], file.name.replace(/\.[^.]+$/, '.webp'), {
-						type: 'image/webp'
-					});
-					const ocrFile = new File([ocrBlob], `upload_ocr_${timestamp}.jpg`, {
-						type: 'image/jpeg'
-					});
-					const previewUrl = URL.createObjectURL(originalBlob);
-
-					resolve({ originalFile, ocrFile, previewUrl });
-				} catch (err) {
-					reject(err);
-				}
-			};
-
-			img.onerror = () => reject(new Error('Failed to decode image file'));
-			img.src = e.target?.result as string;
-		};
-
-		reader.onerror = () => reject(new Error('Failed to read image file'));
-		reader.readAsDataURL(file);
-	});
+			enhancedCanvas = applyOcrFiltersToCanvas(canvas);
+			const timestamp = Date.now();
+			const baseName = file.name.replace(/\.[^.]+$/, '') || `upload_${timestamp}`;
+			return await exportDualStreamBlobs(
+				canvas,
+				enhancedCanvas,
+				`${baseName}.webp`,
+				`upload_ocr_${timestamp}.jpg`
+			);
+		} finally {
+			canvas.width = 0;
+			canvas.height = 0;
+			if (enhancedCanvas && enhancedCanvas !== canvas) {
+				enhancedCanvas.width = 0;
+				enhancedCanvas.height = 0;
+			}
+		}
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
 }
 
 /**
@@ -657,7 +692,7 @@ export async function processUploadedImageFile(
  * Higher score indicates sharper text edges without handheld camera shake.
  */
 export function calculateSharpnessScore(gray: Uint8Array, width: number, height: number): number {
-	if (width < 5 || height < 5) return 0;
+	if (width < 5 || height < 5 || gray.length < width * height) return 0;
 
 	let sum = 0;
 	let sumSq = 0;

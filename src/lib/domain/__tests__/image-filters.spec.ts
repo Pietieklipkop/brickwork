@@ -7,7 +7,9 @@ import {
 	applySharpenFilter,
 	enhanceReceiptPixels,
 	detectDocumentBoundingBox,
-	calculateSharpnessScore
+	calculateSharpnessScore,
+	processUploadedImageFile,
+	MAX_CLIENT_UPLOAD_BYTES
 } from '../image-filters';
 
 describe('Image Preprocessing & OCR Enhancement Pipeline', () => {
@@ -221,6 +223,44 @@ describe('Image Preprocessing & OCR Enhancement Pipeline', () => {
 
 			expect(blurredScore).toBe(0);
 			expect(sharpScore).toBeGreaterThan(100);
+		});
+	});
+
+	describe('Buffer Bounds, Low-Val Fix & 10 MB Upload Cap (TEST-US-009)', () => {
+		it('guards empty or truncated pixel buffers safely', () => {
+			expect(toGrayscale(new Uint8ClampedArray(2), 10, 10).length).toBe(0);
+			expect(removeShadowsAdaptive(new Uint8Array(2), 10, 10).length).toBe(0);
+			expect(autoLevelsContrast(new Uint8Array(2), 10, 10).length).toBe(0);
+			expect(applySharpenFilter(new Uint8Array(2), 10, 10).length).toBe(0);
+			expect(enhanceReceiptPixels(new Uint8ClampedArray(2), 10, 10).length).toBe(0);
+			expect(detectDocumentBoundingBox(new Uint8Array(10), 40, 40)).toBeNull();
+			expect(calculateSharpnessScore(new Uint8Array(4), 10, 10)).toBe(0);
+		});
+
+		it('preserves lowVal = 0 in autoLevelsContrast when black pixels exceed lowCutPercent', () => {
+			// 50% pure black (0), 50% mid-gray (150) -> lowVal must stay 0, highVal 150
+			const gray = new Uint8Array(100);
+			gray.fill(0, 0, 50);
+			gray.fill(150, 50, 100);
+			const out = autoLevelsContrast(gray, 10, 10, 0.02, 0.98);
+			expect(out[0]).toBe(0);
+			expect(out[50]).toBe(255);
+		});
+
+		it('handles oversized buffers in autoLevelsContrast and invalid blockSize in removeShadowsAdaptive', () => {
+			const oversizedUniform = new Uint8Array(120).fill(128);
+			expect(autoLevelsContrast(oversizedUniform, 10, 10).length).toBe(100);
+			expect(removeShadowsAdaptive(oversizedUniform, 10, 10, 0).length).toBe(100);
+			expect(removeShadowsAdaptive(oversizedUniform, 10, 10, Number.NaN).length).toBe(100);
+		});
+
+		it('rejects oversized (> 10 MB) and non-raster uploaded files', async () => {
+			const oversized = new File([new Uint8Array(0)], 'big.jpg', { type: 'image/jpeg' });
+			Object.defineProperty(oversized, 'size', { value: MAX_CLIENT_UPLOAD_BYTES + 1 });
+			await expect(processUploadedImageFile(oversized)).rejects.toThrow(/10 MB/);
+
+			const svgFile = new File(['<svg/>'], 'receipt.svg', { type: 'image/svg+xml' });
+			await expect(processUploadedImageFile(svgFile)).rejects.toThrow(/Unsupported image format/);
 		});
 	});
 });
