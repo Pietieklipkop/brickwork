@@ -38,8 +38,14 @@ flowchart TD
 	"observability": {
 		"enabled": true
 	},
-	"workers_dev": true,
-	"preview_urls": true,
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [
+		{
+			"pattern": "brickwork.dialogdev.net",
+			"custom_domain": true
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",
@@ -76,8 +82,9 @@ flowchart TD
 		}
 	],
 	"vars": {
-		"APP_URL": "https://brickwork.stefanvandyk3.workers.dev",
-		"TIMEZONE": "Africa/Johannesburg"
+		"APP_URL": "https://brickwork.dialogdev.net",
+		"TIMEZONE": "Africa/Johannesburg",
+		"PUBLIC_TURNSTILE_SITE_KEY": "0x4AAAAAAGr77JzWUnPxBIr-"
 	}
 }
 ```

@@ -24,13 +24,10 @@ export function resolveTurnstileSiteKey(
 	env: { PUBLIC_TURNSTILE_SITE_KEY?: string } | undefined,
 	origin: string
 ): string {
-	if (env?.PUBLIC_TURNSTILE_SITE_KEY) {
-		return env.PUBLIC_TURNSTILE_SITE_KEY;
-	}
 	if (isLocalOrigin(origin)) {
 		return TURNSTILE_TEST_SITE_KEY;
 	}
-	return '';
+	return env?.PUBLIC_TURNSTILE_SITE_KEY || '';
 }
 
 export interface VerifyTurnstileParams {
@@ -62,7 +59,7 @@ export async function verifyTurnstileToken({
 	fetchFn = fetch
 }: VerifyTurnstileParams): Promise<{ success: boolean; error?: string }> {
 	const local = isLocalOrigin(requestOrigin);
-	const resolvedSecret = secretKey || (local ? TURNSTILE_TEST_SECRET_KEY : '');
+	const resolvedSecret = local ? TURNSTILE_TEST_SECRET_KEY : secretKey || '';
 
 	if (!resolvedSecret) {
 		console.error('TURNSTILE_SECRET_KEY is missing in a non-local environment.');
