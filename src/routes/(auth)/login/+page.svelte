@@ -1,46 +1,16 @@
 <script lang="ts">
-	import { signIn } from '$lib/auth-client';
+	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { AlertCircle, CheckCircle2 } from '@lucide/svelte';
+	import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
+	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
 
-	let email = $state('');
-	let password = $state('');
+	let { data, form } = $props();
+
 	let loading = $state(false);
-	let errorMessage = $state('');
-	let successMessage = $state('');
+	let turnstileResetKey = $state(0);
 
-	$effect(() => {
-		if (page.url.searchParams.get('reset') === 'success') {
-			successMessage = 'Your password has been reset successfully. Please log in.';
-		}
-	});
-
-	async function handleSubmit(e: Event) {
-		e.preventDefault();
-		errorMessage = '';
-		loading = true;
-
-		try {
-			const res = await signIn.email({
-				email: email.trim().toLowerCase(),
-				password
-			});
-
-			if (res.error) {
-				errorMessage = res.error.message || 'Invalid email or password. Please try again.';
-				loading = false;
-				return;
-			}
-
-			const rawRedirect = page.url.searchParams.get('redirectTo') || '/dashboard';
-			const redirectTo =
-				rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/dashboard';
-			await goto(redirectTo, { invalidateAll: true });
-		} catch (err: any) {
-			errorMessage = err?.message || 'An unexpected error occurred. Please try again.';
-			loading = false;
-		}
-	}
+	const resetSuccess = $derived(page.url.searchParams.get('reset') === 'success');
 </script>
 
 <svelte:head>
@@ -52,46 +22,40 @@
 		Sign in to your account
 	</h2>
 
-	{#if errorMessage}
+	{#if form?.error}
 		<div
 			class="mb-5 flex items-start space-x-3 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
 			role="alert"
 		>
-			<svg
-				class="mt-0.5 h-5 w-5 shrink-0 text-rose-500"
-				fill="none"
-				viewBox="0 0 24 24"
-				stroke="currentColor"
-			>
-				<path
-					stroke-linecap="round"
-					stroke-linejoin="round"
-					stroke-width="2"
-					d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-				/>
-			</svg>
-			<span>{errorMessage}</span>
+			<AlertCircle class="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />
+			<span>{form.error}</span>
 		</div>
 	{/if}
 
-	{#if successMessage}
+	{#if resetSuccess}
 		<div
 			class="mb-5 flex items-start space-x-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/50 dark:text-emerald-300"
 			role="alert"
 		>
-			<svg
-				class="mt-0.5 h-5 w-5 shrink-0 text-emerald-500"
-				fill="none"
-				viewBox="0 0 24 24"
-				stroke="currentColor"
-			>
-				<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-			</svg>
-			<span>{successMessage}</span>
+			<CheckCircle2 class="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
+			<span>Your password has been reset successfully. Please log in.</span>
 		</div>
 	{/if}
 
-	<form onsubmit={handleSubmit} class="space-y-4">
+	<form
+		method="POST"
+		use:enhance={() => {
+			loading = true;
+			return async ({ update }) => {
+				loading = false;
+				turnstileResetKey += 1;
+				await update();
+			};
+		}}
+		class="space-y-4"
+	>
+		<input type="hidden" name="redirectTo" value={data.redirectTo} />
+
 		<div>
 			<label
 				for="email"
@@ -105,7 +69,7 @@
 				type="email"
 				autocomplete="email"
 				required
-				bind:value={email}
+				value={form && 'email' in form ? form.email : ''}
 				class="input-bordered input h-12 w-full border-slate-300 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
 				placeholder="name@company.co.za"
 			/>
@@ -121,7 +85,7 @@
 				</label>
 				<a
 					href="/forgot-password"
-					class="text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+					class="inline-flex min-h-[48px] items-center text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
 				>
 					Forgot password?
 				</a>
@@ -132,31 +96,26 @@
 				type="password"
 				autocomplete="current-password"
 				required
-				bind:value={password}
 				class="input-bordered input h-12 w-full border-slate-300 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
 				placeholder="••••••••"
 			/>
 		</div>
 
+		<TurnstileWidget siteKey={data.turnstileSiteKey} action="login" resetKey={turnstileResetKey} />
+
 		<div class="pt-2">
-			<button
-				type="submit"
-				disabled={loading}
-				class="btn flex h-12 w-full items-center justify-center space-x-2 border-none bg-[#0B2240] text-base font-bold text-white shadow-md transition-all hover:bg-[#132f54]"
-			>
-				{#if loading}
-					<span class="loading loading-sm loading-spinner"></span>
-					<span>Signing in...</span>
-				{:else}
-					<span>Sign in</span>
-				{/if}
-			</button>
+			<PrimaryActionButton type="submit" {loading}>
+				{loading ? 'Signing in...' : 'Sign in'}
+			</PrimaryActionButton>
 		</div>
 	</form>
 
 	<div class="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
 		Don't have an account?{' '}
-		<a href="/register" class="font-bold text-emerald-700 hover:underline dark:text-emerald-400">
+		<a
+			href="/register"
+			class="inline-flex min-h-[48px] items-center font-bold text-emerald-700 hover:underline dark:text-emerald-400"
+		>
 			Create an account
 		</a>
 	</div>
