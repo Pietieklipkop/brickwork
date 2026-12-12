@@ -295,7 +295,7 @@ export const DeleteExpenseSchema = v.object({
 export const ExpenseFilterSchema = v.pipe(
 	v.object({
 		company: v.optional(v.union([v.literal('all'), UuidSchema]), 'all'),
-		dateFilter: v.optional(v.picklist(['current_cycle', 'custom']), 'current_cycle'),
+		dateFilter: v.optional(v.picklist(['current_cycle', 'custom', 'all']), 'current_cycle'),
 		from: OptionalIsoDateSchema,
 		to: OptionalIsoDateSchema,
 		vendor: v.optional(

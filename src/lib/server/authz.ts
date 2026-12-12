@@ -10,6 +10,23 @@ import {
 type DrizzleDb = ReturnType<typeof getDb>;
 
 /**
+ * Verifies whether a user is the primary owner of a company profile.
+ */
+export async function isCompanyOwner(
+	db: DrizzleDb,
+	userId: string,
+	companyId: string
+): Promise<boolean> {
+	if (!userId || !companyId) return false;
+	const owned = await db
+		.select({ id: companyTable.id })
+		.from(companyTable)
+		.where(and(eq(companyTable.id, companyId), eq(companyTable.ownerUserId, userId)))
+		.limit(1);
+	return owned.length > 0;
+}
+
+/**
  * Verifies whether a user owns or is a registered member of a company profile.
  */
 export async function hasCompanyAccess(

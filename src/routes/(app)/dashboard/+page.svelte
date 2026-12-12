@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { Camera, Filter, Image as ImageIcon, Receipt, Upload, X } from '@lucide/svelte';
 	import { centsToZar } from '$lib/domain/currency';
+	import { formatExpenseDateShort } from '$lib/components/expenses/types';
 	import CategoryBudgetCard from '$lib/components/cards/CategoryBudgetCard.svelte';
 	import BudgetDonutChart from '$lib/components/charts/BudgetDonutChart.svelte';
 
@@ -9,43 +12,61 @@
 	let isFilterModalOpen = $state(false);
 	let filterFrom = $state('');
 	let filterTo = $state('');
+	let filterError = $state('');
+
+	let filterTriggerRef = $state<HTMLButtonElement | null>(null);
+	let filterFromInputRef = $state<HTMLInputElement | null>(null);
+	let filterDialogRef = $state<HTMLDivElement | null>(null);
 
 	$effect(() => {
 		filterFrom = data.cycleWindow.startDate;
 		filterTo = data.cycleWindow.endDate;
 	});
 
-	function formatDateShort(isoDate: string): string {
-		try {
-			const parts = isoDate.split('-');
-			if (parts.length !== 3) return isoDate;
-			const [year, month, day] = parts;
-			const months = [
-				'Jan',
-				'Feb',
-				'Mar',
-				'Apr',
-				'May',
-				'Jun',
-				'Jul',
-				'Aug',
-				'Sep',
-				'Oct',
-				'Nov',
-				'Dec'
-			];
-			const monthName = months[parseInt(month, 10) - 1] || month;
-			return `${parseInt(day, 10)} ${monthName} ${year}`;
-		} catch {
-			return isoDate;
+	async function openFilterModal() {
+		filterError = '';
+		isFilterModalOpen = true;
+		await tick();
+		filterFromInputRef?.focus();
+	}
+
+	function closeFilterModal() {
+		isFilterModalOpen = false;
+		filterTriggerRef?.focus();
+	}
+
+	function handleWindowKeydown(e: KeyboardEvent) {
+		if (!isFilterModalOpen) return;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			closeFilterModal();
+			return;
+		}
+		if (e.key === 'Tab' && filterDialogRef) {
+			const focusables = Array.from(
+				filterDialogRef.querySelectorAll<HTMLElement>(
+					'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+				)
+			).filter((el) => el.offsetParent !== null);
+			if (focusables.length === 0) return;
+			const first = focusables[0];
+			const last = focusables[focusables.length - 1];
+			if (e.shiftKey && document.activeElement === first) {
+				e.preventDefault();
+				last.focus();
+			} else if (!e.shiftKey && document.activeElement === last) {
+				e.preventDefault();
+				first.focus();
+			}
 		}
 	}
 
 	function handleApplyFilter(e: Event) {
 		e.preventDefault();
+		filterError = '';
 		if (!filterFrom || !filterTo) return;
 		if (filterFrom > filterTo) {
-			alert('From Date must be before or equal to To Date');
+			filterError = 'From Date must be on or before To Date.';
 			return;
 		}
 		isFilterModalOpen = false;
@@ -62,6 +83,8 @@
 	<title>Dashboard | Brickwork</title>
 </svelte:head>
 
+<svelte:window onkeydown={handleWindowKeydown} />
+
 <div class="space-y-6">
 	<!-- Active Billing Cycle Banner with Date Filter (AC-17) -->
 	<div
@@ -70,26 +93,21 @@
 		<div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
 			<div>
 				<div class="mb-1.5 flex flex-wrap items-center gap-2">
-					<!-- Top-Left Filter Button (AC-17) -->
 					<button
+						bind:this={filterTriggerRef}
 						type="button"
-						onclick={() => (isFilterModalOpen = true)}
-						class="inline-flex items-center space-x-1.5 rounded-lg px-2.5 py-1 text-xs font-bold shadow-xs transition-all {data.isFiltered
-							? 'animate-pulse-once bg-amber-500 text-white ring-2 ring-amber-300 hover:bg-amber-600 dark:ring-amber-800'
+						onclick={openFilterModal}
+						class="inline-flex min-h-12 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold shadow-xs transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {data.isFiltered
+							? 'bg-amber-600 text-white ring-2 ring-amber-300 hover:bg-amber-700 dark:ring-amber-800'
 							: 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}"
 						aria-label="Filter dashboard by date range"
 					>
-						<svg
-							class="h-3.5 w-3.5 {data.isFiltered ? 'text-white' : 'text-slate-500'}"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2.5"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						>
-							<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-						</svg>
+						<Filter
+							class="h-4 w-4 {data.isFiltered
+								? 'text-white'
+								: 'text-slate-600 dark:text-slate-400'}"
+							aria-hidden="true"
+						/>
 						<span>{data.isFiltered ? 'Filter Active' : 'Filter Dates'}</span>
 					</button>
 
@@ -97,7 +115,7 @@
 						<button
 							type="button"
 							onclick={handleResetFilter}
-							class="px-1 text-xs font-semibold text-amber-600 hover:underline dark:text-amber-400"
+							class="min-h-12 min-w-12 rounded-lg px-3 text-xs font-semibold text-amber-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-amber-400"
 							title="Reset to default billing cycle"
 						>
 							Reset
@@ -105,23 +123,23 @@
 					{/if}
 
 					<span
-						class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold {data.isFiltered
+						class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold {data.isFiltered
 							? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
 							: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'}"
 					>
 						{data.isFiltered ? 'Custom Range' : 'Active Cycle'}
 					</span>
-					<span class="text-xs text-slate-500 dark:text-slate-400">SAST (UTC+2)</span>
+					<span class="text-xs text-slate-600 dark:text-slate-400">SAST (UTC+2)</span>
 				</div>
 
 				<h1
 					class="mt-1 text-xl font-black tracking-tight text-slate-900 sm:text-2xl dark:text-white"
 				>
-					{formatDateShort(data.cycleWindow.startDate)} – {formatDateShort(
+					{formatExpenseDateShort(data.cycleWindow.startDate)} – {formatExpenseDateShort(
 						data.cycleWindow.endDate
 					)}
 				</h1>
-				<p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+				<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
 					{data.isFiltered
 						? 'Viewing custom filtered date range. Budget targets remain monthly.'
 						: `Monthly cycle starts on day ${data.user.monthStartDay ?? 1} of each month.`}
@@ -132,43 +150,18 @@
 			<div class="flex shrink-0 items-center gap-2">
 				<a
 					href="/capture?mode=upload"
-					class="dark:hover:bg-slate-750 inline-flex items-center justify-center space-x-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-bold text-slate-800 shadow-xs transition-transform hover:bg-slate-50 active:scale-95 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+					class="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-xs transition-transform hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
 					title="Upload a receipt or invoice from files or email"
 				>
-					<svg
-						class="h-4 w-4 text-blue-600 dark:text-blue-400"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-						<polyline points="17 8 12 3 7 8"></polyline>
-						<line x1="12" y1="3" x2="12" y2="15"></line>
-					</svg>
+					<Upload class="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
 					<span>Upload Receipt</span>
 				</a>
 
 				<a
 					href="/capture"
-					class="inline-flex items-center justify-center space-x-2 rounded-xl bg-[#0B2240] px-4 py-2.5 text-xs font-bold text-white shadow transition-transform hover:bg-[#132f54] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 active:scale-95 sm:text-sm"
+					class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow transition-transform hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 active:scale-95 sm:text-sm"
 				>
-					<svg
-						class="h-4 w-4 text-emerald-400"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						stroke-width="2.5"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					>
-						<path
-							d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
-						></path>
-						<circle cx="12" cy="13" r="3"></circle>
-					</svg>
+					<Camera class="h-4 w-4 text-emerald-400" aria-hidden="true" />
 					<span>Capture Receipt</span>
 				</a>
 			</div>
@@ -193,6 +186,7 @@
 			class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
 		>
 			<div
+				bind:this={filterDialogRef}
 				class="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900"
 				role="dialog"
 				aria-modal="true"
@@ -201,19 +195,11 @@
 				<div
 					class="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800"
 				>
-					<div class="flex items-center space-x-2">
+					<div class="flex items-center gap-2">
 						<div
-							class="rounded-lg bg-amber-100 p-2 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+							class="rounded-lg bg-amber-100 p-2 text-amber-700 dark:bg-amber-950 dark:text-amber-400"
 						>
-							<svg
-								class="h-4 w-4"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="2.5"
-							>
-								<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
-							</svg>
+							<Filter class="h-4 w-4" aria-hidden="true" />
 						</div>
 						<h2 id="filter-modal-title" class="text-base font-bold text-slate-900 dark:text-white">
 							Filter Dashboard by Date Range
@@ -221,38 +207,39 @@
 					</div>
 					<button
 						type="button"
-						onclick={() => (isFilterModalOpen = false)}
-						class="rounded-lg p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+						onclick={closeFilterModal}
+						class="flex min-h-12 min-w-12 items-center justify-center rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
 						aria-label="Close filter modal"
 					>
-						<svg
-							class="h-5 w-5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							stroke-width="2"
-						>
-							<line x1="18" y1="6" x2="6" y2="18"></line>
-							<line x1="6" y1="6" x2="18" y2="18"></line>
-						</svg>
+						<X class="h-5 w-5" aria-hidden="true" />
 					</button>
 				</div>
 
 				<form onsubmit={handleApplyFilter} class="space-y-4">
+					{#if filterError}
+						<div
+							role="alert"
+							class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950/60 dark:text-rose-300"
+						>
+							{filterError}
+						</div>
+					{/if}
+
 					<div class="grid grid-cols-2 gap-3">
 						<div>
 							<label
 								for="filter-from"
 								class="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300"
 							>
-								From Date <span class="text-rose-500">*</span>
+								From Date <span class="text-rose-600 dark:text-rose-400">*</span>
 							</label>
 							<input
+								bind:this={filterFromInputRef}
 								id="filter-from"
 								type="date"
 								required
 								bind:value={filterFrom}
-								class="input-bordered input w-full font-mono text-xs input-sm"
+								class="input-bordered input h-12 w-full font-mono text-xs"
 							/>
 						</div>
 						<div>
@@ -260,45 +247,45 @@
 								for="filter-to"
 								class="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300"
 							>
-								To Date <span class="text-rose-500">*</span>
+								To Date <span class="text-rose-600 dark:text-rose-400">*</span>
 							</label>
 							<input
 								id="filter-to"
 								type="date"
 								required
 								bind:value={filterTo}
-								class="input-bordered input w-full font-mono text-xs input-sm"
+								class="input-bordered input h-12 w-full font-mono text-xs"
 							/>
 						</div>
 					</div>
 
-					<p class="text-[11px] text-slate-500 dark:text-slate-400">
+					<p class="text-xs text-slate-600 dark:text-slate-400">
 						Expenses within this window will be aggregated. The filter button will turn amber while
 						custom dates are applied.
 					</p>
 
 					<div
-						class="flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800"
+						class="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 dark:border-slate-800"
 					>
 						<button
 							type="button"
 							onclick={handleResetFilter}
-							class="text-xs font-semibold text-slate-600 hover:underline dark:text-slate-400"
+							class="min-h-12 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:text-slate-400"
 						>
 							Reset to Billing Cycle
 						</button>
 
-						<div class="flex items-center space-x-2">
+						<div class="flex items-center gap-2">
 							<button
 								type="button"
-								onclick={() => (isFilterModalOpen = false)}
-								class="btn btn-ghost text-xs btn-sm"
+								onclick={closeFilterModal}
+								class="btn min-h-12 btn-ghost text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
 								Cancel
 							</button>
 							<button
 								type="submit"
-								class="btn bg-[#0B2240] px-4 text-xs font-bold text-white btn-sm hover:bg-[#132f54]"
+								class="btn min-h-12 bg-navy-900 px-4 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
 								Apply Filter
 							</button>
@@ -311,7 +298,7 @@
 
 	<!-- Category Budget Progress Section (AC-07) -->
 	<section aria-labelledby="category-budgets-heading">
-		<div class="mb-4 flex items-center justify-between">
+		<div class="mb-4 flex items-center justify-between gap-2">
 			<h2
 				id="category-budgets-heading"
 				class="text-lg font-bold text-slate-900 dark:text-slate-100"
@@ -320,7 +307,7 @@
 			</h2>
 			<a
 				href="/settings"
-				class="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+				class="inline-flex min-h-12 items-center px-2 text-xs font-semibold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
 			>
 				Manage Categories &rarr;
 			</a>
@@ -330,12 +317,12 @@
 			<div
 				class="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900"
 			>
-				<p class="text-sm text-slate-500 dark:text-slate-400">
+				<p class="text-sm text-slate-600 dark:text-slate-400">
 					No categories found for this company.
 				</p>
 				<a
 					href="/settings"
-					class="mt-3 inline-block rounded-xl bg-[#0B2240] px-4 py-2 text-xs font-bold text-white hover:bg-[#132f54]"
+					class="mt-3 inline-flex min-h-12 items-center rounded-xl bg-navy-900 px-4 py-2 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					Configure Categories in Settings
 				</a>
@@ -356,13 +343,13 @@
 
 	<!-- Recent Transactions Section (AC-08) -->
 	<section aria-labelledby="recent-expenses-heading">
-		<div class="mb-4 flex items-center justify-between">
+		<div class="mb-4 flex items-center justify-between gap-2">
 			<h2 id="recent-expenses-heading" class="text-lg font-bold text-slate-900 dark:text-slate-100">
 				Recent Transactions
 			</h2>
 			<a
 				href="/expenses"
-				class="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+				class="inline-flex min-h-12 items-center px-2 text-xs font-semibold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
 			>
 				View All Expenses &rarr;
 			</a>
@@ -372,26 +359,19 @@
 			<div
 				class="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900"
 			>
-				<svg
-					class="mx-auto mb-2 h-10 w-10 text-slate-300 dark:text-slate-600"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					stroke-width="1.5"
-				>
-					<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"></path>
-					<path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"></path>
-					<path d="M12 6v12"></path>
-				</svg>
+				<Receipt
+					class="mx-auto mb-2 h-10 w-10 text-slate-400 dark:text-slate-500"
+					aria-hidden="true"
+				/>
 				<p class="text-sm font-semibold text-slate-700 dark:text-slate-300">
 					No expenses recorded yet
 				</p>
-				<p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+				<p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
 					Capture a point-of-purchase receipt to get started.
 				</p>
 				<a
 					href="/capture"
-					class="mt-4 inline-flex items-center space-x-1.5 rounded-xl bg-[#0B2240] px-4 py-2 text-xs font-bold text-white hover:bg-[#132f54]"
+					class="mt-4 inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-navy-900 px-4 py-2 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					<span>Capture Receipt</span>
 				</a>
@@ -404,10 +384,9 @@
 					<div
 						class="flex items-center justify-between gap-3 p-4 transition-colors hover:bg-slate-50/50 dark:hover:bg-slate-800/30"
 					>
-						<div class="flex min-w-0 items-center space-x-3">
-							<!-- Receipt Thumbnail / Icon Indicator (AC-08) -->
+						<div class="flex min-w-0 items-center gap-3">
 							<div
-								class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+								class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
 							>
 								{#if exp.receiptImageKey || exp.ocrImageKey}
 									<a
@@ -415,77 +394,54 @@
 										target="_blank"
 										rel="noopener noreferrer"
 										title="View full receipt image"
-										class="text-emerald-600 transition-transform hover:scale-110 dark:text-emerald-400"
+										class="flex h-12 w-12 items-center justify-center rounded-xl text-emerald-700 transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
 										aria-label="Receipt attached for {exp.vendorName}"
 									>
-										<svg
-											class="h-5 w-5"
-											viewBox="0 0 24 24"
-											fill="none"
-											stroke="currentColor"
-											stroke-width="2"
-											stroke-linecap="round"
-											stroke-linejoin="round"
-										>
-											<rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
-											<circle cx="9" cy="9" r="2" />
-											<path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
-										</svg>
+										<ImageIcon class="h-5 w-5" aria-hidden="true" />
 									</a>
 								{:else}
-									<svg
-										class="h-5 w-5 text-slate-400"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										stroke-width="2"
-										stroke-linecap="round"
-										stroke-linejoin="round"
-									>
-										<path
-											d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"
-										/>
-									</svg>
+									<Receipt class="h-5 w-5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
 								{/if}
 							</div>
 
-							<!-- Vendor & Category Badge -->
 							<div class="min-w-0">
-								<div class="flex items-center space-x-2">
+								<div class="flex items-center gap-2">
 									<p class="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
 										{exp.vendorName}
 									</p>
 									{#if exp.receiptImageKey && exp.ocrImageKey}
 										<span
-											class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+											class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
 										>
 											2 Images
 										</span>
 									{:else if exp.receiptImageKey || exp.ocrImageKey}
 										<span
-											class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+											class="inline-flex items-center rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
 										>
 											Receipt
 										</span>
 									{/if}
 								</div>
-								<div class="mt-0.5 flex items-center space-x-2">
+								<div class="mt-0.5 flex items-center gap-2">
 									<span
 										class="inline-block h-2 w-2 rounded-full"
-										style="background-color: {exp.categoryColor || '#64748B'}"
+										style="background-color: {exp.categoryColor || 'var(--color-text-secondary)'}"
+										aria-hidden="true"
 									></span>
-									<span class="truncate text-xs text-slate-500 dark:text-slate-400">
+									<span class="truncate text-xs text-slate-600 dark:text-slate-400">
 										{exp.categoryName || 'Uncategorized'}
 									</span>
-									<span class="text-xs text-slate-300 dark:text-slate-600">&bull;</span>
-									<span class="text-xs text-slate-400 dark:text-slate-500">
-										{formatDateShort(exp.transactionDate)}
+									<span class="text-xs text-slate-400 dark:text-slate-500" aria-hidden="true"
+										>&bull;</span
+									>
+									<span class="text-xs text-slate-600 dark:text-slate-400">
+										{formatExpenseDateShort(exp.transactionDate)}
 									</span>
 								</div>
 							</div>
 						</div>
 
-						<!-- Amount in ZAR -->
 						<div class="shrink-0 text-right">
 							<span class="text-sm font-bold text-slate-900 tabular-nums dark:text-slate-100">
 								{centsToZar(exp.amountCents)}
