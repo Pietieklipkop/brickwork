@@ -7,7 +7,7 @@
 >
 	<div class="mb-6 px-4 text-center sm:mx-auto sm:w-full sm:max-w-md">
 		<div
-			class="bg-navy-900 mb-3 inline-flex h-14 w-14 items-center justify-center rounded-xl bg-[#0B2240] text-white shadow-md"
+			class="mb-3 inline-flex h-14 w-14 items-center justify-center rounded-xl bg-[#0B2240] bg-navy-900 text-white shadow-md"
 		>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"

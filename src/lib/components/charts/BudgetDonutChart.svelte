@@ -22,7 +22,7 @@
 		targetCents = 0,
 		remainingCents = 0,
 		percentage = 0,
-		status = 'normal',
+		status: _status = 'normal',
 		categoryBreakdown = []
 	}: Props = $props();
 
@@ -44,9 +44,9 @@
 
 	// Slice color for spend
 	const spendColor = $derived.by(() => {
-		if (isOverBudget) return '#EF4444'; // rose-500
-		if (percentage >= 80) return '#F59E0B'; // amber-500
-		return '#0B2240'; // primary brand navy
+		if (isOverBudget) return 'var(--color-error)';
+		if (percentage >= 80) return 'var(--color-warning)';
+		return 'var(--color-navy-900)';
 	});
 
 	// Filter active categories with spending for category distribution pie
@@ -64,7 +64,15 @@
 			accumulatedLength += sliceLength;
 
 			// Fallback palette
-			const palette = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#06B6D4', '#14B8A6'];
+			const palette = [
+				'var(--color-chart-1)',
+				'var(--color-chart-2)',
+				'var(--color-warning)',
+				'var(--color-chart-3)',
+				'var(--color-chart-4)',
+				'var(--color-chart-5)',
+				'var(--color-chart-6)'
+			];
 			const color = cat.colorHex || palette[idx % palette.length];
 
 			return {
@@ -100,23 +108,27 @@
 
 		{#if activeCategoriesWithSpend.length > 0}
 			<div
-				class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold dark:bg-slate-800"
+				class="inline-flex gap-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold dark:bg-slate-800"
 			>
 				<button
 					type="button"
+					aria-pressed={activeView === 'budget'}
 					onclick={() => (activeView = 'budget')}
-					class="rounded-md px-2.5 py-1 transition-colors {activeView === 'budget'
+					class="min-h-12 rounded-md px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {activeView ===
+					'budget'
 						? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-						: 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}"
+						: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
 				>
 					Budget Plan
 				</button>
 				<button
 					type="button"
+					aria-pressed={activeView === 'categories'}
 					onclick={() => (activeView = 'categories')}
-					class="rounded-md px-2.5 py-1 transition-colors {activeView === 'categories'
+					class="min-h-12 rounded-md px-3 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {activeView ===
+					'categories'
 						? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
-						: 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'}"
+						: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}"
 				>
 					By Category
 				</button>
@@ -167,7 +179,7 @@
 								cy="70"
 								r={radius}
 								fill="transparent"
-								stroke="#10B981"
+								stroke="var(--color-success)"
 								stroke-width="14"
 								stroke-dasharray="{remainingArcLength} {circumference}"
 								stroke-dashoffset={-spendArcLength}
@@ -207,7 +219,7 @@
 						{Math.round(percentage)}%
 					</span>
 					<span
-						class="text-[11px] font-semibold tracking-wider text-slate-400 uppercase dark:text-slate-500"
+						class="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-400"
 					>
 						{isOverBudget ? 'Exceeded' : 'Utilized'}
 					</span>
@@ -215,7 +227,9 @@
 					<span class="text-xs font-bold text-slate-700 dark:text-slate-300">
 						{activeCategoriesWithSpend.length}
 					</span>
-					<span class="text-[10px] font-semibold text-slate-400 uppercase"> Categories </span>
+					<span class="text-xs font-semibold text-slate-600 uppercase dark:text-slate-400">
+						Categories
+					</span>
 				{/if}
 			</div>
 		</div>
@@ -232,10 +246,10 @@
 							<span
 								class="h-2 w-2 rounded-full {isOverBudget
 									? 'bg-rose-500'
-									: 'bg-[#0B2240] dark:bg-blue-400'}"
+									: 'bg-navy-900 dark:bg-blue-400'}"
 							></span>
 							<p
-								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+								class="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-400"
 							>
 								Cycle Spend
 							</p>
@@ -245,7 +259,7 @@
 						>
 							{centsToZar(spentCents)}
 						</p>
-						<p class="mt-0.5 text-[11px] text-slate-400">
+						<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
 							{percentage.toFixed(0)}% of plan
 						</p>
 					</div>
@@ -257,7 +271,7 @@
 						<div class="flex items-center space-x-1.5">
 							<span class="h-2 w-2 rounded-full bg-slate-400"></span>
 							<p
-								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+								class="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-400"
 							>
 								Monthly Target
 							</p>
@@ -267,7 +281,7 @@
 						>
 							{centsToZar(targetCents)}
 						</p>
-						<p class="mt-0.5 text-[11px] text-slate-400">All categories</p>
+						<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-400">All categories</p>
 					</div>
 
 					<!-- Remaining Metric Chip -->
@@ -281,19 +295,19 @@
 									: 'bg-rose-500'}"
 							></span>
 							<p
-								class="text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:text-slate-400"
+								class="text-xs font-semibold tracking-wider text-slate-600 uppercase dark:text-slate-400"
 							>
 								{remainingCents >= 0 ? 'Remaining' : 'Exceeded'}
 							</p>
 						</div>
 						<p
 							class="mt-1 text-base font-black tabular-nums sm:text-lg {remainingCents >= 0
-								? 'text-emerald-600 dark:text-emerald-400'
+								? 'text-emerald-700 dark:text-emerald-400'
 								: 'text-rose-600 dark:text-rose-400'}"
 						>
 							{centsToZar(Math.abs(remainingCents))}
 						</p>
-						<p class="mt-0.5 text-[11px] text-slate-400">
+						<p class="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
 							{remainingCents >= 0 ? 'Available balance' : 'Over budget'}
 						</p>
 					</div>
@@ -315,7 +329,7 @@
 								>
 							</div>
 							<div class="flex shrink-0 items-center space-x-2 tabular-nums">
-								<span class="text-slate-500 dark:text-slate-400">{slice.percent.toFixed(0)}%</span>
+								<span class="text-slate-600 dark:text-slate-400">{slice.percent.toFixed(0)}%</span>
 								<span class="font-bold text-slate-900 dark:text-white"
 									>{centsToZar(slice.spentCents)}</span
 								>

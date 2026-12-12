@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChevronRight } from '@lucide/svelte';
 	import { formatZAR, calculateBudgetPercentage } from '$lib/domain/currency';
 
 	interface Props {
@@ -11,11 +12,11 @@
 	}
 
 	let {
-		id,
+		id: _id,
 		name,
 		spentCents = 0,
 		targetCents = 0,
-		colorHex = '#0B2240',
+		colorHex = 'var(--color-navy-900)',
 		onclick
 	}: Props = $props();
 
@@ -34,32 +35,30 @@
 
 	let remainingCents = $derived(Math.max(0, targetCents - spentCents));
 	let exceededCents = $derived(Math.max(0, spentCents - targetCents));
+
+	let cardBaseClass = $derived(
+		`group relative w-full rounded-xl border bg-white p-4 text-left shadow-sm transition-all duration-150 dark:bg-slate-900 ${
+			status === 'exceeded'
+				? 'border-rose-300 bg-rose-50/20 dark:border-rose-900/70 dark:bg-rose-950/10'
+				: 'border-slate-200 dark:border-slate-800'
+		} ${
+			onclick
+				? 'cursor-pointer hover:border-slate-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.99] dark:hover:border-slate-700'
+				: ''
+		}`
+	);
 </script>
 
-<div
-	role="button"
-	tabindex="0"
-	{onclick}
-	onkeydown={(e) => {
-		if (e.key === 'Enter' || e.key === ' ') {
-			e.preventDefault();
-			onclick?.();
-		}
-	}}
-	class="group relative w-full cursor-pointer rounded-xl border bg-white p-4 shadow-sm transition-all duration-150 hover:border-slate-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-[#0B2240] active:scale-[0.99] dark:bg-slate-900 dark:hover:border-slate-700 dark:focus-visible:outline-emerald-400 {status ===
-	'exceeded'
-		? 'border-rose-300 bg-rose-50/20 dark:border-rose-900/70 dark:bg-rose-950/10'
-		: 'border-slate-200 dark:border-slate-800'}"
->
+{#snippet cardContent()}
 	<!-- Header Row: Category Name + Status Pill Badge -->
 	<div class="mb-2 flex items-center justify-between gap-2">
 		<div class="flex items-center space-x-2 truncate">
 			<span
 				class="h-3 w-3 shrink-0 rounded-full"
-				style="background-color: {colorHex || '#0B2240'};"
+				style="background-color: {colorHex || 'var(--color-navy-900)'};"
 				aria-hidden="true"
 			></span>
-			<h3 class="truncate text-[15px] font-semibold text-slate-900 dark:text-slate-100">
+			<h3 class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
 				{name}
 			</h3>
 		</div>
@@ -93,7 +92,7 @@
 		>
 			{formatZAR(spentCents)}
 		</span>
-		<span class="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+		<span class="text-xs font-medium text-slate-600 tabular-nums dark:text-slate-400">
 			target {formatZAR(targetCents)}
 		</span>
 	</div>
@@ -131,20 +130,22 @@
 			</span>
 		{/if}
 
-		<span
-			class="inline-flex items-center text-slate-400 transition-colors group-hover:text-slate-600 dark:group-hover:text-slate-200"
-		>
-			<svg
-				class="h-4 w-4"
-				viewBox="0 0 24 24"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="2"
-				stroke-linecap="round"
-				stroke-linejoin="round"
+		{#if onclick}
+			<span
+				class="inline-flex items-center text-slate-600 transition-colors group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-slate-200"
 			>
-				<polyline points="9 18 15 12 9 6"></polyline>
-			</svg>
-		</span>
+				<ChevronRight class="h-4 w-4" aria-hidden="true" />
+			</span>
+		{/if}
 	</div>
-</div>
+{/snippet}
+
+{#if onclick}
+	<button type="button" {onclick} aria-label="{name} category budget" class={cardBaseClass}>
+		{@render cardContent()}
+	</button>
+{:else}
+	<div class={cardBaseClass}>
+		{@render cardContent()}
+	</div>
+{/if}
