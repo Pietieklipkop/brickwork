@@ -3,7 +3,8 @@ import {
 	getBillingCycleRange,
 	calculateCycleWindow,
 	isDateInCycle,
-	formatDisplayDate
+	formatDisplayDate,
+	isValidIsoDate
 } from '../billing';
 
 describe('Billing Cycle & SAST Temporal Engine', () => {
@@ -91,9 +92,27 @@ describe('Billing Cycle & SAST Temporal Engine', () => {
 	});
 
 	describe('formatDisplayDate', () => {
-		it('formats ISO dates nicely', () => {
+		it('formats ISO dates nicely and guards invalid calendar dates', () => {
 			expect(formatDisplayDate('2026-09-16')).toBe('16 Sep 2026');
 			expect(formatDisplayDate('2026-01-01')).toBe('1 Jan 2026');
+			expect(formatDisplayDate('2026-02-31')).toBe('2026-02-31');
+		});
+	});
+
+	describe('isValidIsoDate & cycle bounds hardening (TEST-US-007)', () => {
+		it('validates real calendar dates and rejects non-existent dates', () => {
+			expect(isValidIsoDate('2026-02-28')).toBe(true);
+			expect(isValidIsoDate('2024-02-29')).toBe(true);
+			expect(isValidIsoDate('2026-02-29')).toBe(false);
+			expect(isValidIsoDate('2026-04-31')).toBe(false);
+			expect(isValidIsoDate('2026-13-01')).toBe(false);
+		});
+
+		it('clamps NaN/Infinity startDay safely and rejects invalid dates in isDateInCycle', () => {
+			const range = getBillingCycleRange(Number.NaN, new Date('2026-09-16T10:00:00Z'));
+			expect(range).toEqual({ startDate: '2026-09-01', endDate: '2026-09-30' });
+			expect(isDateInCycle('2026-09-15', range)).toBe(true);
+			expect(isDateInCycle('2026-02-31', range)).toBe(false);
 		});
 	});
 });

@@ -177,7 +177,7 @@ export function calculateOcrSummaryStats(
 	for (const r of records) {
 		if (r.status === 'full_success') fullSuccess++;
 		else if (r.status === 'total_fail') totalFail++;
-		else partialFail++;
+		else if (r.status === 'partial_fail') partialFail++;
 
 		if (!r.vendorChanged) vendorCorrect++;
 		if (!r.amountChanged) amountCorrect++;

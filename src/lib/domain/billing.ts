@@ -38,11 +38,28 @@ export function formatSastIsoDate(date: Date = new Date()): string {
 }
 
 /**
+ * Validates that a string is formatted as `YYYY-MM-DD` and represents a real calendar date.
+ */
+export function isValidIsoDate(isoDate: string): boolean {
+	if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+		return false;
+	}
+	const [year, month, day] = isoDate.split('-').map(Number);
+	const dt = new Date(Date.UTC(year, month - 1, day));
+	return dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day;
+}
+
+function clampStartDay(startDay: number): number {
+	if (!Number.isFinite(startDay)) return 1;
+	return Math.min(Math.max(Math.floor(startDay), 1), 28);
+}
+
+/**
  * Formats an ISO date string into a friendly localized display.
  * Example: "2026-09-16" -> "16 Sep 2026"
  */
 export function formatDisplayDate(isoDate: string): string {
-	if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+	if (!isValidIsoDate(isoDate)) {
 		return isoDate || '';
 	}
 	const [year, month, day] = isoDate.split('-').map(Number);
@@ -70,42 +87,19 @@ export function formatDisplayDate(isoDate: string): string {
  */
 export function getBillingCycleRange(startDay: number, refDate: Date = new Date()): DateRange {
 	// Clamp startDay to 1..28 to guarantee consistency across February & leap years
-	const clampedStartDay = Math.min(Math.max(Math.floor(startDay || 1), 1), 28);
+	const clampedStartDay = clampStartDay(startDay);
 
 	const sastNow = getSastDate(refDate);
 	const currentYear = sastNow.getUTCFullYear();
 	const currentMonth = sastNow.getUTCMonth(); // 0 = Jan, 11 = Dec
 	const currentDay = sastNow.getUTCDate();
 
-	let startYear: number;
-	let startMonth: number;
-
-	if (currentDay >= clampedStartDay) {
-		// Current cycle began this calendar month
-		startYear = currentYear;
-		startMonth = currentMonth;
-	} else {
-		// Current cycle began in previous calendar month
-		if (currentMonth === 0) {
-			startYear = currentYear - 1;
-			startMonth = 11;
-		} else {
-			startYear = currentYear;
-			startMonth = currentMonth - 1;
-		}
-	}
-
-	// Cycle start in UTC coordinates representing SAST calendar date
-	const cycleStart = new Date(Date.UTC(startYear, startMonth, clampedStartDay));
-
-	// Cycle end: 1 month later minus 1 day
-	let endYear = startYear;
-	let endMonth = startMonth + 1;
-	if (endMonth > 11) {
-		endYear += 1;
-		endMonth = 0;
-	}
-	const nextCycleStart = new Date(Date.UTC(endYear, endMonth, clampedStartDay));
+	// Date.UTC natively normalizes negative or >= 12 month indices
+	const monthOffset = currentDay >= clampedStartDay ? 0 : -1;
+	const cycleStart = new Date(Date.UTC(currentYear, currentMonth + monthOffset, clampedStartDay));
+	const nextCycleStart = new Date(
+		Date.UTC(currentYear, currentMonth + monthOffset + 1, clampedStartDay)
+	);
 	const cycleEnd = new Date(nextCycleStart.getTime() - 24 * 60 * 60 * 1000);
 
 	const formatIso = (d: Date) => d.toISOString().split('T')[0];
@@ -121,7 +115,7 @@ export function getBillingCycleRange(startDay: number, refDate: Date = new Date(
  */
 export function calculateCycleWindow(startDay: number, refDate: Date = new Date()): CycleWindow {
 	const range = getBillingCycleRange(startDay, refDate);
-	const clampedStartDay = Math.min(Math.max(Math.floor(startDay || 1), 1), 28);
+	const clampedStartDay = clampStartDay(startDay);
 
 	const currentDateIso = formatSastIsoDate(refDate);
 	const startUtc = new Date(`${range.startDate}T00:00:00Z`).getTime();
@@ -158,6 +152,12 @@ export function calculateCycleWindow(startDay: number, refDate: Date = new Date(
  * Checks whether a given ISO date (YYYY-MM-DD) falls within the cycle range (inclusive).
  */
 export function isDateInCycle(dateIso: string, range: DateRange): boolean {
-	if (!dateIso || !range.startDate || !range.endDate) return false;
+	if (
+		!isValidIsoDate(dateIso) ||
+		!isValidIsoDate(range.startDate) ||
+		!isValidIsoDate(range.endDate)
+	) {
+		return false;
+	}
 	return dateIso >= range.startDate && dateIso <= range.endDate;
 }
