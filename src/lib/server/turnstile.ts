@@ -59,7 +59,7 @@ export async function verifyTurnstileToken({
 	fetchFn = fetch
 }: VerifyTurnstileParams): Promise<{ success: boolean; error?: string }> {
 	const local = isLocalOrigin(requestOrigin);
-	const resolvedSecret = secretKey || (local ? TURNSTILE_TEST_SECRET_KEY : '');
+	const resolvedSecret = local ? TURNSTILE_TEST_SECRET_KEY : secretKey || '';
 
 	if (!resolvedSecret) {
 		console.error('TURNSTILE_SECRET_KEY is missing in a non-local environment.');

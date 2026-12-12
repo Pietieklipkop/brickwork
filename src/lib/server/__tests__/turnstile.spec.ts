@@ -14,10 +14,16 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 		expect(isLocalOrigin('https://brickwork.dialogdev.net')).toBe(false);
 	});
 
-	it('resolves site key strictly for localhost fallback or env override', () => {
+	it('resolves site key strictly for localhost test key vs non-local env override', () => {
 		expect(resolveTurnstileSiteKey(undefined, 'http://localhost:4173')).toBe(
 			TURNSTILE_TEST_SITE_KEY
 		);
+		expect(
+			resolveTurnstileSiteKey(
+				{ PUBLIC_TURNSTILE_SITE_KEY: '0xProdSiteKey' },
+				'http://localhost:4173'
+			)
+		).toBe(TURNSTILE_TEST_SITE_KEY);
 		expect(resolveTurnstileSiteKey(undefined, 'https://brickwork.dialogdev.net')).toBe('');
 		expect(
 			resolveTurnstileSiteKey(
@@ -37,12 +43,13 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 		expect(res.success).toBe(false);
 	});
 
-	it('accepts offline dummy token strictly on localhost with test secret', async () => {
+	it('accepts offline dummy token strictly on localhost even when a prod secretKey is supplied', async () => {
 		const res = await verifyTurnstileToken({
 			token: TURNSTILE_DUMMY_TOKEN,
 			expectedAction: 'login',
 			clientIp: '127.0.0.1',
-			requestOrigin: 'http://127.0.0.1:4173'
+			requestOrigin: 'http://127.0.0.1:4173',
+			secretKey: '0xRealSecret'
 		});
 		expect(res.success).toBe(true);
 	});
@@ -80,5 +87,15 @@ describe('Turnstile Server Verification (TEST-US-001, TEST-US-003)', () => {
 			fetchFn: mockFetch
 		});
 		expect(wrongAction.success).toBe(false);
+
+		const wrongHostname = await verifyTurnstileToken({
+			token: 'live-token',
+			expectedAction: 'login',
+			clientIp: '1.2.3.4',
+			requestOrigin: 'https://evil.example',
+			secretKey: '0xRealSecret',
+			fetchFn: mockFetch
+		});
+		expect(wrongHostname.success).toBe(false);
 	});
 });
