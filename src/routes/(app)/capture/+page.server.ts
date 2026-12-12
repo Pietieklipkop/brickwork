@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import * as v from 'valibot';
 import { getDb } from '$lib/server/db';
 import {
 	expense as expenseTable,
@@ -7,19 +8,29 @@ import {
 	company as companyTable,
 	ocrAccuracyLog as ocrAccuracyLogTable
 } from '$lib/server/db/schema';
+import { buildAuditLogInsert } from '$lib/server/db/audit';
 import {
 	MAX_OCR_RECEIPT_BYTES,
 	MAX_ORIGINAL_RECEIPT_BYTES,
+	deleteReceiptsFromR2,
 	uploadReceiptStreamToR2
 } from '$lib/server/storage';
 import {
 	hasCompanyAccess,
 	verifyAccountInCompany,
-	verifyCategoryInCompany
+	verifyCategoryInCompany,
+	verifyReimbursableTarget
 } from '$lib/server/authz';
-import { formatSastIsoDate } from '$lib/domain/billing';
+import { CreateExpenseSchema, IsoDateSchema } from '$lib/validation/schemas';
 import { compareOcrExtraction } from '$lib/domain/ocr-metrics';
 import { eq } from 'drizzle-orm';
+
+const RawAiExtractionSchema = v.object({
+	vendorName: v.optional(v.string()),
+	amountCents: v.optional(v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+	transactionDate: v.optional(IsoDateSchema),
+	suggestedCategoryId: v.optional(v.nullable(v.string()))
+});
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { companies, activeCompany, categories, paymentAccounts } = await parent();
@@ -36,47 +47,77 @@ export const actions: Actions = {
 		if (!locals.user) {
 			throw redirect(303, '/login');
 		}
-
-		const formData = await request.formData();
-
-		const vendorName = String(formData.get('vendorName') || '').trim();
-		const amountCents = Number(formData.get('amountCents') || 0);
-		const transactionDate = String(formData.get('transactionDate') || '').trim();
-		const categoryId = String(formData.get('categoryId') || '').trim();
-		const accountId = String(formData.get('accountId') || '').trim() || null;
-		const notes = String(formData.get('notes') || '').trim() || null;
-		const rawAiExtraction = String(formData.get('rawAiExtraction') || '').trim() || null;
-		const imageFile = formData.get('image') as File | null;
-		const ocrImageFile = formData.get('ocrImage') as File | null;
-		const isReimbursableRaw = formData.get('isReimbursable');
-		const isReimbursable = isReimbursableRaw === 'true' || isReimbursableRaw === 'on';
-		const reimbursableCompanyId = isReimbursable
-			? String(formData.get('reimbursableCompanyId') || '').trim() || null
-			: null;
-
-		// Validation (AC-11)
-		if (!vendorName) {
-			return fail(400, { error: 'Vendor name is required.' });
-		}
-		if (isNaN(amountCents) || amountCents <= 0) {
-			return fail(400, { error: 'Amount must be greater than R 0.00.' });
-		}
-		if (!transactionDate || !/^\d{4}-\d{2}-\d{2}$/.test(transactionDate)) {
-			return fail(400, { error: 'A valid transaction date is required (YYYY-MM-DD).' });
-		}
-
-		// Prevent future dates in SAST
-		const todaySast = formatSastIsoDate(new Date());
-		if (transactionDate > todaySast) {
-			return fail(400, { error: 'Transaction date cannot be in the future.' });
-		}
-
-		if (!categoryId) {
-			return fail(400, { error: 'Please select a spend category.' });
+		if (locals.user.twoFactorEnabled !== true) {
+			throw redirect(303, '/2fa/setup');
 		}
 
 		if (!platform?.env?.DB) {
-			return fail(500, { error: 'Database service unavailable.' });
+			return fail(503, { error: 'Database service unavailable.' });
+		}
+
+		let formData: FormData;
+		try {
+			formData = await request.formData();
+		} catch {
+			return fail(400, { error: 'Invalid form submission.' });
+		}
+
+		const isReimbursableRaw = formData.get('isReimbursable');
+		const isReimbursable = isReimbursableRaw === 'true' || isReimbursableRaw === 'on';
+		const rawAccountId = formData.get('accountId');
+		const rawNotes = formData.get('notes');
+		const rawAiExtraction = formData.get('rawAiExtraction');
+		const rawReimbursableCompanyId = formData.get('reimbursableCompanyId');
+
+		const parsed = v.safeParse(CreateExpenseSchema, {
+			vendorName: String(formData.get('vendorName') ?? ''),
+			amountCents: formData.get('amountCents'),
+			transactionDate: String(formData.get('transactionDate') ?? '').trim(),
+			categoryId: String(formData.get('categoryId') ?? '').trim(),
+			accountId:
+				typeof rawAccountId === 'string' && rawAccountId.trim().length > 0
+					? rawAccountId.trim()
+					: null,
+			notes: typeof rawNotes === 'string' && rawNotes.trim().length > 0 ? rawNotes.trim() : null,
+			isReimbursable,
+			reimbursableCompanyId:
+				isReimbursable &&
+				typeof rawReimbursableCompanyId === 'string' &&
+				rawReimbursableCompanyId.trim().length > 0
+					? rawReimbursableCompanyId.trim()
+					: null,
+			rawAiExtraction:
+				typeof rawAiExtraction === 'string' && rawAiExtraction.trim().length > 0
+					? rawAiExtraction.trim()
+					: null
+		});
+
+		if (!parsed.success) {
+			return fail(400, { error: parsed.issues[0]?.message ?? 'Invalid expense details.' });
+		}
+
+		const {
+			vendorName,
+			amountCents,
+			transactionDate,
+			categoryId,
+			accountId,
+			notes,
+			isReimbursable: validatedReimbursable,
+			reimbursableCompanyId,
+			rawAiExtraction: validatedRawAiExtraction
+		} = parsed.output;
+
+		const rawImage = formData.get('image');
+		const rawOcrImage = formData.get('ocrImage');
+		const imageFile = rawImage instanceof File && rawImage.size > 0 ? rawImage : null;
+		const ocrImageFile = rawOcrImage instanceof File && rawOcrImage.size > 0 ? rawOcrImage : null;
+
+		if (imageFile && imageFile.size > MAX_ORIGINAL_RECEIPT_BYTES) {
+			return fail(400, { error: 'Receipt image exceeds 5MB limit.' });
+		}
+		if (ocrImageFile && ocrImageFile.size > MAX_OCR_RECEIPT_BYTES) {
+			return fail(400, { error: 'OCR receipt image exceeds 2MB limit.' });
 		}
 
 		const db = getDb(platform.env.DB);
@@ -121,126 +162,142 @@ export const actions: Actions = {
 			});
 		}
 		if (
+			validatedReimbursable &&
 			reimbursableCompanyId &&
-			!(await hasCompanyAccess(db, locals.user.id, reimbursableCompanyId))
+			!(await verifyReimbursableTarget(db, locals.user.id, activeCompanyId, reimbursableCompanyId))
 		) {
 			return fail(403, { error: 'Unauthorized reimbursable company selected.' });
 		}
 
+		if ((imageFile || ocrImageFile) && !platform.env.RECEIPTS_BUCKET) {
+			return fail(503, { error: 'Receipt storage service unavailable.' });
+		}
+
 		const expenseId = crypto.randomUUID();
+		const uploadedKeys: string[] = [];
 		let receiptImageKey: string | null = null;
 		let receiptSha256: string | null = null;
 		let ocrImageKey: string | null = null;
 		let ocrSha256: string | null = null;
 
-		// Upload receipt image to Cloudflare R2 if present (AC-01, AC-03, AC-24)
-		if (imageFile && imageFile.size > 0) {
-			if (imageFile.size > MAX_ORIGINAL_RECEIPT_BYTES) {
-				return fail(400, { error: 'Receipt image exceeds 5MB limit.' });
-			}
-
-			if (platform?.env?.RECEIPTS_BUCKET) {
-				try {
-					const uploaded = await uploadReceiptStreamToR2({
-						r2Bucket: platform.env.RECEIPTS_BUCKET,
-						companyId: activeCompanyId,
-						expenseId,
-						file: imageFile,
-						variant: 'original'
-					});
-					receiptImageKey = uploaded.key;
-					receiptSha256 = uploaded.sha256;
-				} catch (err) {
-					console.error('Failed to upload receipt to R2:', err);
-					const message = err instanceof Error ? err.message : 'Failed to store receipt image.';
-					const status = message.includes('Invalid receipt image format') ? 400 : 500;
-					return fail(status, { error: message });
-				}
-			}
-		}
-
-		// Upload preprocessed/filtered OCR image to Cloudflare R2 if present (AC-24)
-		if (ocrImageFile && ocrImageFile.size > 0) {
-			if (ocrImageFile.size > MAX_OCR_RECEIPT_BYTES) {
-				return fail(400, { error: 'OCR receipt image exceeds 2MB limit.' });
-			}
-
-			if (platform?.env?.RECEIPTS_BUCKET) {
-				try {
-					const uploadedOcr = await uploadReceiptStreamToR2({
-						r2Bucket: platform.env.RECEIPTS_BUCKET,
-						companyId: activeCompanyId,
-						expenseId,
-						file: ocrImageFile,
-						variant: 'ocr'
-					});
-					ocrImageKey = uploadedOcr.key;
-					ocrSha256 = uploadedOcr.sha256;
-				} catch (err) {
-					console.error('Failed to upload filtered OCR receipt image to R2:', err);
-					const message =
-						err instanceof Error ? err.message : 'Failed to store filtered OCR receipt image.';
-					const status = message.includes('Invalid receipt image format') ? 400 : 500;
-					return fail(status, { error: message });
-				}
-			}
-		}
-
-		// Persist expense to Cloudflare D1
-		await db.insert(expenseTable).values({
-			id: expenseId,
-			userId: locals.user.id,
-			companyId: activeCompanyId,
-			categoryId,
-			accountId,
-			vendorName,
-			amountCents: Math.round(amountCents),
-			transactionDate,
-			receiptImageKey,
-			receiptSha256,
-			ocrImageKey,
-			ocrSha256,
-			rawAiExtraction,
-			notes,
-			isReimbursable,
-			reimbursableCompanyId
-		});
-
-		// If an AI extraction payload was passed, log accuracy metrics (AC-23)
-		if (rawAiExtraction) {
-			try {
-				const extracted = JSON.parse(rawAiExtraction);
-				const comparison = compareOcrExtraction(extracted, {
-					vendorName,
-					amountCents: Math.round(amountCents),
-					transactionDate,
-					categoryId
-				});
-
-				await db.insert(ocrAccuracyLogTable).values({
-					id: crypto.randomUUID(),
-					expenseId,
+		try {
+			if (imageFile && platform.env.RECEIPTS_BUCKET) {
+				const uploaded = await uploadReceiptStreamToR2({
+					r2Bucket: platform.env.RECEIPTS_BUCKET,
 					companyId: activeCompanyId,
-					userId: locals.user.id,
-					status: comparison.status,
-					fieldsChangedCount: comparison.fieldsChangedCount,
-					vendorExtracted: extracted.vendorName || null,
-					vendorFinal: vendorName,
-					vendorChanged: comparison.vendorChanged,
-					amountExtractedCents: extracted.amountCents ?? null,
-					amountFinalCents: Math.round(amountCents),
-					amountChanged: comparison.amountChanged,
-					dateExtracted: extracted.transactionDate || null,
-					dateFinal: transactionDate,
-					dateChanged: comparison.dateChanged,
-					categoryExtractedId: extracted.suggestedCategoryId || null,
-					categoryFinalId: categoryId,
-					categoryChanged: comparison.categoryChanged,
-					rawOcrPayload: rawAiExtraction
+					expenseId,
+					file: imageFile,
+					variant: 'original'
 				});
-			} catch (logErr) {
-				console.warn('Failed to record OCR accuracy log:', logErr);
+				receiptImageKey = uploaded.key;
+				receiptSha256 = uploaded.sha256;
+				uploadedKeys.push(uploaded.key);
 			}
+
+			if (ocrImageFile && platform.env.RECEIPTS_BUCKET) {
+				const uploadedOcr = await uploadReceiptStreamToR2({
+					r2Bucket: platform.env.RECEIPTS_BUCKET,
+					companyId: activeCompanyId,
+					expenseId,
+					file: ocrImageFile,
+					variant: 'ocr'
+				});
+				ocrImageKey = uploadedOcr.key;
+				ocrSha256 = uploadedOcr.sha256;
+				uploadedKeys.push(uploadedOcr.key);
+			}
+
+			const expenseInsert = db.insert(expenseTable).values({
+				id: expenseId,
+				userId: locals.user.id,
+				companyId: activeCompanyId,
+				categoryId,
+				accountId,
+				vendorName,
+				amountCents,
+				transactionDate,
+				receiptImageKey,
+				receiptSha256,
+				ocrImageKey,
+				ocrSha256,
+				rawAiExtraction: validatedRawAiExtraction,
+				notes,
+				isReimbursable: validatedReimbursable,
+				reimbursableCompanyId,
+				reimbursementStatus: validatedReimbursable ? 'pending' : 'none'
+			});
+
+			const auditInsert = buildAuditLogInsert(db, {
+				actorUserId: locals.user.id,
+				companyId: activeCompanyId,
+				action: 'EXPENSE_CREATED',
+				targetType: 'expense',
+				targetId: expenseId,
+				metadata: {
+					amountCents,
+					categoryId,
+					isReimbursable: validatedReimbursable
+				}
+			});
+
+			let ocrLogInsert: ReturnType<typeof db.insert> | null = null;
+			if (validatedRawAiExtraction) {
+				try {
+					const rawJson = JSON.parse(validatedRawAiExtraction) as unknown;
+					const parsedAi = v.safeParse(RawAiExtractionSchema, rawJson);
+					if (parsedAi.success) {
+						const extracted = parsedAi.output;
+						const comparison = compareOcrExtraction(extracted, {
+							vendorName,
+							amountCents,
+							transactionDate,
+							categoryId
+						});
+
+						ocrLogInsert = db.insert(ocrAccuracyLogTable).values({
+							id: crypto.randomUUID(),
+							expenseId,
+							companyId: activeCompanyId,
+							userId: locals.user.id,
+							status: comparison.status,
+							fieldsChangedCount: comparison.fieldsChangedCount,
+							vendorExtracted: extracted.vendorName || null,
+							vendorFinal: vendorName,
+							vendorChanged: comparison.vendorChanged,
+							amountExtractedCents: extracted.amountCents ?? null,
+							amountFinalCents: amountCents,
+							amountChanged: comparison.amountChanged,
+							dateExtracted: extracted.transactionDate || null,
+							dateFinal: transactionDate,
+							dateChanged: comparison.dateChanged,
+							categoryExtractedId: extracted.suggestedCategoryId || null,
+							categoryFinalId: categoryId,
+							categoryChanged: comparison.categoryChanged,
+							rawOcrPayload: validatedRawAiExtraction
+						}) as unknown as ReturnType<typeof db.insert>;
+					}
+				} catch (logErr) {
+					console.warn('Ignoring invalid rawAiExtraction JSON for OCR accuracy log:', logErr);
+				}
+			}
+
+			if (ocrLogInsert) {
+				await db.batch([expenseInsert, ocrLogInsert as never, auditInsert]);
+			} else {
+				await db.batch([expenseInsert, auditInsert]);
+			}
+		} catch (err) {
+			if (uploadedKeys.length > 0 && platform.env.RECEIPTS_BUCKET) {
+				await deleteReceiptsFromR2(platform.env.RECEIPTS_BUCKET, uploadedKeys).catch((cleanupErr) =>
+					console.error('Compensating R2 delete failed:', cleanupErr)
+				);
+			}
+			const message = err instanceof Error ? err.message : 'Failed to save expense.';
+			if (message.includes('Invalid receipt image format')) {
+				return fail(400, { error: message });
+			}
+			console.error('Failed to persist captured expense:', err);
+			return fail(500, { error: 'Failed to save expense. Please try again.' });
 		}
 
 		throw redirect(303, '/dashboard');

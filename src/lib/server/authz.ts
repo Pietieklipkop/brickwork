@@ -71,6 +71,39 @@ export async function verifyAccountInCompany(
 }
 
 /**
+ * Verifies that a reimbursement claim originates from a Personal profile
+ * and targets a distinct Business entity to which the user has access.
+ */
+export async function verifyReimbursableTarget(
+	db: DrizzleDb,
+	userId: string,
+	activeCompanyId: string,
+	reimbursableCompanyId: string
+): Promise<boolean> {
+	if (!userId || !activeCompanyId || !reimbursableCompanyId) return false;
+	if (activeCompanyId === reimbursableCompanyId) return false;
+
+	const [activeRows, targetRows, hasAccess] = await Promise.all([
+		db
+			.select({ isPersonal: companyTable.isPersonal })
+			.from(companyTable)
+			.where(eq(companyTable.id, activeCompanyId))
+			.limit(1),
+		db
+			.select({ isPersonal: companyTable.isPersonal })
+			.from(companyTable)
+			.where(eq(companyTable.id, reimbursableCompanyId))
+			.limit(1),
+		hasCompanyAccess(db, userId, reimbursableCompanyId)
+	]);
+
+	if (!hasAccess) return false;
+	if (activeRows[0]?.isPersonal !== true) return false;
+	if (targetRows[0]?.isPersonal !== false) return false;
+	return true;
+}
+
+/**
  * Computes a lowercase hex SHA-256 digest using Web Crypto (Cloudflare Workers compatible).
  */
 export async function sha256Hex(value: string): Promise<string> {
