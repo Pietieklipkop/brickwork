@@ -1,11 +1,21 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { eq, and, or } from 'drizzle-orm';
-import { getDb, company, expense, companyMember } from '$lib/server/db';
+import { eq, or } from 'drizzle-orm';
+import { getDb, expense } from '$lib/server/db';
+import { hasCompanyAccess, isCompanyOwner } from '$lib/server/authz';
 
-export const GET: RequestHandler = async ({ params, locals, platform }) => {
+const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const RECEIPT_KEY_RE = new RegExp(
+	`^receipts\\/(${UUID_PART})\\/\\d{4}\\/\\d{2}\\/${UUID_PART}(-ocr)?\\.(webp|jpg|jpeg|png)$`,
+	'i'
+);
+
+export const GET: RequestHandler = async ({ params, locals, platform, request }) => {
 	if (!locals.user) {
 		throw error(401, 'Unauthorized');
+	}
+	if (locals.user.twoFactorEnabled !== true) {
+		throw error(403, 'Two-factor authentication setup is required.');
 	}
 
 	const key = params.key;
@@ -13,51 +23,46 @@ export const GET: RequestHandler = async ({ params, locals, platform }) => {
 		throw error(400, 'Receipt key is required');
 	}
 
-	if (!platform?.env?.RECEIPTS_BUCKET) {
-		throw error(500, 'Receipt storage service is unavailable');
-	}
-
-	// Security Verification: Key format must strictly match receipts/{companyId}/{YYYY}/{MM}/{expenseId}(-ocr)?.{ext}
-	const RECEIPT_KEY_RE =
-		/^receipts\/([0-9a-f-]{36})\/\d{4}\/\d{2}\/[0-9a-f-]{36}(-ocr)?\.(webp|jpg|jpeg|png)$/i;
 	const match = RECEIPT_KEY_RE.exec(key);
 	if (!match) {
 		throw error(400, 'Invalid receipt key');
 	}
 	const companyId = match[1];
 
+	if (!platform?.env?.RECEIPTS_BUCKET) {
+		throw error(503, 'Receipt storage service is unavailable');
+	}
 	if (!platform?.env?.DB) {
-		throw error(500, 'Database service is unavailable');
+		throw error(503, 'Database service is unavailable');
 	}
 
 	const db = getDb(platform.env.DB);
-	const userCompany = await db.query.company.findFirst({
-		where: and(eq(company.id, companyId), eq(company.ownerUserId, locals.user.id))
-	});
+	let authorized = await hasCompanyAccess(db, locals.user.id, companyId);
 
-	if (!userCompany) {
-		// Check if user is a registered member of this company
-		const memberRecord = await db.query.companyMember.findFirst({
-			where: and(eq(companyMember.companyId, companyId), eq(companyMember.userId, locals.user.id))
+	if (!authorized) {
+		const matchedExpense = await db.query.expense.findFirst({
+			where: or(eq(expense.receiptImageKey, key), eq(expense.ocrImageKey, key)),
+			columns: {
+				userId: true,
+				isReimbursable: true,
+				reimbursableCompanyId: true
+			}
 		});
 
-		if (!memberRecord) {
-			// Also check if user owns the expense associated with this receipt key (original or OCR variant)
-			const userExpense = await db.query.expense.findFirst({
-				where: and(
-					or(eq(expense.receiptImageKey, key), eq(expense.ocrImageKey, key)),
-					eq(expense.userId, locals.user.id)
-				)
-			});
-
-			if (!userExpense) {
-				throw error(403, 'Forbidden: You do not have access to this receipt.');
+		if (matchedExpense) {
+			if (matchedExpense.userId === locals.user.id) {
+				authorized = true;
+			} else if (matchedExpense.isReimbursable && matchedExpense.reimbursableCompanyId) {
+				authorized = await isCompanyOwner(db, locals.user.id, matchedExpense.reimbursableCompanyId);
 			}
 		}
 	}
 
-	const object = await platform.env.RECEIPTS_BUCKET.get(key);
+	if (!authorized) {
+		throw error(403, 'Forbidden: You do not have access to this receipt.');
+	}
 
+	const object = await platform.env.RECEIPTS_BUCKET.get(key);
 	if (!object) {
 		throw error(404, 'Receipt image not found');
 	}
@@ -68,8 +73,13 @@ export const GET: RequestHandler = async ({ params, locals, platform }) => {
 	headers.set('Cache-Control', 'private, max-age=31536000, immutable');
 	headers.set('X-Content-Type-Options', 'nosniff');
 	headers.set('Content-Security-Policy', "default-src 'none'; sandbox");
+	headers.set('Content-Disposition', 'inline');
 
-	return new Response(object.body, {
-		headers
-	});
+	const ifNoneMatch = request.headers.get('If-None-Match');
+	if (ifNoneMatch && object.httpEtag && ifNoneMatch === object.httpEtag) {
+		await object.body?.cancel?.();
+		return new Response(null, { status: 304, headers });
+	}
+
+	return new Response(object.body, { headers });
 };

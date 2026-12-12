@@ -1,64 +1,73 @@
+import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
+import * as v from 'valibot';
 import { getDb } from '$lib/server/db';
 import { expense as expenseTable, category as categoryTable } from '$lib/server/db/schema';
 import { calculateCycleWindow } from '$lib/domain/billing';
 import { calculateBudgetStatus } from '$lib/domain/currency';
+import { DashboardFilterSchema } from '$lib/validation/schemas';
 import { and, eq, gte, lte, desc } from 'drizzle-orm';
 
 export const load: PageServerLoad = async ({ parent, platform, url }) => {
+	if (!platform?.env?.DB) {
+		throw error(503, 'Database service unavailable');
+	}
+
 	const { activeCompany, user, categories } = await parent();
 
-	const fromParam = url.searchParams.get('from');
-	const toParam = url.searchParams.get('to');
+	const parsedFilter = v.safeParse(DashboardFilterSchema, {
+		from: url.searchParams.get('from') ?? undefined,
+		to: url.searchParams.get('to') ?? undefined
+	});
 
-	const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-	const isFiltered = Boolean(
-		fromParam &&
-		toParam &&
-		dateRegex.test(fromParam) &&
-		dateRegex.test(toParam) &&
-		fromParam <= toParam
-	);
+	const validFrom = parsedFilter.success ? parsedFilter.output.from : undefined;
+	const validTo = parsedFilter.success ? parsedFilter.output.to : undefined;
+	const isFiltered = Boolean(validFrom && validTo);
 
 	const startDay = user.monthStartDay ?? 1;
 	const defaultCycleWindow = calculateCycleWindow(startDay);
 
-	const cycleWindow = isFiltered
-		? { startDate: fromParam!, endDate: toParam! }
-		: defaultCycleWindow;
-
-	if (!platform?.env?.DB) {
-		return {
-			cycleWindow,
-			defaultCycleWindow,
-			isFiltered,
-			metrics: {
-				totalSpentCents: 0,
-				totalTargetCents: 0,
-				remainingCents: 0,
-				percentage: 0,
-				status: 'normal' as const
-			},
-			categoryBudgets: [],
-			recentExpenses: []
-		};
-	}
+	const cycleWindow =
+		isFiltered && validFrom && validTo
+			? { startDate: validFrom, endDate: validTo }
+			: defaultCycleWindow;
 
 	const db = getDb(platform.env.DB);
 
-	// Fetch all expenses in the active cycle or custom filtered window for active company
-	const cycleExpenses = await db
-		.select()
-		.from(expenseTable)
-		.where(
-			and(
-				eq(expenseTable.companyId, activeCompany.id),
-				gte(expenseTable.transactionDate, cycleWindow.startDate),
-				lte(expenseTable.transactionDate, cycleWindow.endDate)
-			)
-		);
+	const [cycleExpenses, recentExpenses] = await Promise.all([
+		db
+			.select({
+				categoryId: expenseTable.categoryId,
+				amountCents: expenseTable.amountCents
+			})
+			.from(expenseTable)
+			.where(
+				and(
+					eq(expenseTable.companyId, activeCompany.id),
+					gte(expenseTable.transactionDate, cycleWindow.startDate),
+					lte(expenseTable.transactionDate, cycleWindow.endDate)
+				)
+			),
+		db
+			.select({
+				id: expenseTable.id,
+				vendorName: expenseTable.vendorName,
+				amountCents: expenseTable.amountCents,
+				transactionDate: expenseTable.transactionDate,
+				receiptImageKey: expenseTable.receiptImageKey,
+				ocrImageKey: expenseTable.ocrImageKey,
+				notes: expenseTable.notes,
+				categoryId: expenseTable.categoryId,
+				categoryName: categoryTable.name,
+				categoryColor: categoryTable.colorHex
+			})
+			.from(expenseTable)
+			.leftJoin(categoryTable, eq(expenseTable.categoryId, categoryTable.id))
+			.where(eq(expenseTable.companyId, activeCompany.id))
+			.orderBy(desc(expenseTable.transactionDate), desc(expenseTable.createdAt))
+			.limit(5)
+	]);
 
-	// Compute category budgets
 	const categoryBudgets = categories.map((cat) => {
 		const catExpenses = cycleExpenses.filter((e) => e.categoryId === cat.id);
 		const spentCents = catExpenses.reduce((acc, curr) => acc + curr.amountCents, 0);
@@ -76,31 +85,10 @@ export const load: PageServerLoad = async ({ parent, platform, url }) => {
 		};
 	});
 
-	// Totals
 	const totalSpentCents = cycleExpenses.reduce((acc, curr) => acc + curr.amountCents, 0);
 	const totalTargetCents = categories.reduce((acc, curr) => acc + curr.monthlyTargetCents, 0);
 	const remainingCents = totalTargetCents - totalSpentCents;
 	const overallStatus = calculateBudgetStatus(totalSpentCents, totalTargetCents);
-
-	// 5 most recent expenses for this company
-	const recentExpenses = await db
-		.select({
-			id: expenseTable.id,
-			vendorName: expenseTable.vendorName,
-			amountCents: expenseTable.amountCents,
-			transactionDate: expenseTable.transactionDate,
-			receiptImageKey: expenseTable.receiptImageKey,
-			ocrImageKey: expenseTable.ocrImageKey,
-			notes: expenseTable.notes,
-			categoryId: expenseTable.categoryId,
-			categoryName: categoryTable.name,
-			categoryColor: categoryTable.colorHex
-		})
-		.from(expenseTable)
-		.leftJoin(categoryTable, eq(expenseTable.categoryId, categoryTable.id))
-		.where(eq(expenseTable.companyId, activeCompany.id))
-		.orderBy(desc(expenseTable.transactionDate), desc(expenseTable.createdAt))
-		.limit(5);
 
 	return {
 		cycleWindow,
