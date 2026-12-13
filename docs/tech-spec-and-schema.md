@@ -16,7 +16,7 @@ flowchart TD
     Edge -->|"Session + TOTP 2FA"| Auth["Better Auth + twoFactor (D1)"]
     Edge -->|"DB.batch() / Queries"| D1[("Cloudflare D1 (SQLite)")]
     Edge -->|"Stream Upload / Download / Purge"| R2[("Cloudflare R2 (Private RECEIPTS_BUCKET)")]
-    Edge -->|"Vision OCR (Base64 <= 2 MB, 2.5s timeout)"| AI["Workers AI (@cf/meta/llama-3.2-11b-vision-instruct)"]
+    Edge -->|"Vision OCR (Base64 <= 2 MB, 15s timeout)"| AI["Workers AI (@cf/meta/llama-4-scout-17b-16e-instruct)"]
     Edge -->|"Password Reset"| Email["Cloudflare Email Send (EMAIL)"]
 ```
 
@@ -546,8 +546,8 @@ export const auditLogRelations = relations(auditLog, ({ one }) => ({
 - **Workers AI `/api/extract` Memory & Timeout Safety:**
   - `Array.from(uint8Array)` and `[...uint8Array]` are **strictly prohibited** (preventing 8x V8 heap expansion / Error 1102).
   - Enforce a strict **`<= 2 MB`** server-side body size cap (reject `> 2 MB` with `413`).
-  - Pass image to `@cf/meta/llama-3.2-11b-vision-instruct` as a `data:image/jpeg;base64,...` data URI (or raw `Uint8Array`).
-  - Wrap `env.AI.run()` in a **`2500 ms`** `Promise.race` timeout guard so slow AI calls deterministically trigger `{ fallback: true }`.
+  - Pass image to `@cf/meta/llama-4-scout-17b-16e-instruct` via multimodal `messages` (`content: [{ type: 'text', text }, { type: 'image_url', image_url: { url: dataUri } }]`) with `response_format: { type: 'json_object' }`.
+  - Wrap `env.AI.run()` in a **`15000 ms`** `Promise.race` timeout guard so slow AI calls deterministically trigger `{ fallback: true }`.
 - **D1 Atomicity, Compensating Rollback & Chunked Entity R2 Purge:**
   - All multi-table writes (`expense` + `ocr_accuracy_log` + `audit_log`; `company` + default `category` + `payment_account` + `audit_log`; `password_reset_token` + `account` + `session`) **MUST** use `env.DB.batch([...])`.
   - If `env.DB.batch([...])` fails after `RECEIPTS_BUCKET.put()`, execute a compensating `RECEIPTS_BUCKET.delete([receiptKey, ocrKey])` in the `catch` block so zero orphaned R2 objects remain.

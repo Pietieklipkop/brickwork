@@ -53,10 +53,10 @@ Analyze this receipt image and extract the following:
    - CRITICAL: Distinguish the grand total from the subtotal, 15% VAT breakdown, cash tendered, change, and promotional savings.
    - Look for the primary final total line, labeled "TOTAL DUE", "BALANCE DUE", "TOTAL", "AMOUNT DUE", "CARD SALE", "ELECTRONIC PAYMENT", "CASHLESS", "MASTERCARD", "VISA", or the bottom-most grand total.
    - Double check dot-matrix thermal digits carefully: distinguish 9 from 5, 8 from 0, 3 from 8, 1 from 7.
-3. "transaction_date": The transaction date in YYYY-MM-DD format. Look for dates in DD/MM/YYYY, DD-MM-YYYY, or Mon DD, YYYY format near the receipt header or register info. Note: The current year is ${currentYear}.
+3. "transaction_date": The transaction date in YYYY-MM-DD format. Look for dates in YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, or Mon DD, YYYY format near the receipt header or register info. Note: The current year is ${currentYear}.
 4. "suggested_category": ${categoryDirective}
 5. "payment_method": Payment type used if visible, e.g. "Credit Card", "Debit Card", "Visa Credit", "Mastercard", "Cash", "EFT", or null.
-6. "card_digits": Only the last 4 digits of any payment card visible on the slip (e.g. "0855", "5851", "1357"), or null if cash or not shown. Never output full card numbers.
+6. "card_digits": Only the last 4 digits of the payment card used (e.g. PAN, Visa, Mastercard, Debit, Credit — such as "0855", "5851", "9566"), or null if cash or not shown. Ignore loyalty/rewards cards (e.g. Clicks ClubCard, Smart Shopper, Xtra Savings, WRewards). Never output full card numbers.
 
 Output valid JSON only with keys: vendor_name, amount, transaction_date, suggested_category, payment_method, card_digits.
 Example JSON:
@@ -272,8 +272,9 @@ export function suggestCategory(
 ): string | null {
 	if (!categories || categories.length === 0) return null;
 
-	if (modelCategoryHint && typeof modelCategoryHint === 'string') {
-		const cleanModelCat = modelCategoryHint.toLowerCase().trim();
+	const cleanModelCat =
+		typeof modelCategoryHint === 'string' ? modelCategoryHint.trim().toLowerCase() : '';
+	if (cleanModelCat.length > 0) {
 		const directMatch = categories.find((c) => {
 			const catName = c.name.toLowerCase();
 			return (

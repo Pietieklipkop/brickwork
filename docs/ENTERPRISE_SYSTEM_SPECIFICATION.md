@@ -127,7 +127,7 @@ flowchart TD
     subgraph CloudflareServices["Cloudflare Managed Edge Infrastructure"]
         D1[("Cloudflare D1 (SQLite)\nRelational App Data & Better-Auth")]
         R2[("Cloudflare R2 Bucket\nEncrypted Receipt Images")]
-        WAI["Cloudflare Workers AI\n(@cf/meta/llama-3.2-11b-vision-instruct)"]
+        WAI["Cloudflare Workers AI\n(@cf/meta/llama-4-scout-17b-16e-instruct)"]
         Email["Cloudflare Email Send\n(DKIM/SPF Transactional Auth)"]
     end
 

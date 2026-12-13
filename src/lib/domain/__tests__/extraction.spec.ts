@@ -82,6 +82,10 @@ describe('Receipt AI Extraction & Category Matching Engine', () => {
 		it('falls back to general category for unknown vendors', () => {
 			expect(suggestCategory('Random Corner Stall', sampleCategories)).toBe('cat-general');
 		});
+
+		it('ignores whitespace-only modelCategoryHint and falls back to vendor matching', () => {
+			expect(suggestCategory('Engen Rabie Street', sampleCategories, '   ')).toBe('cat-fuel');
+		});
 	});
 
 	describe('sanitizeExtractedReceipt', () => {
@@ -264,6 +268,28 @@ Here is the extracted information from the receipt:
 				{ id: 'acc-right', name: 'Right Card', cardNumber: '1357' }
 			]);
 			expect(matched).toBe('acc-right');
+		});
+
+		it('parses Engen-style YYYY-MM-DD HH:mm fuel slip and ignores loyalty cards in prompt', () => {
+			const prompt = buildExtractionPrompt(['Fuel & Transport']);
+			expect(prompt).toContain('YYYY-MM-DD');
+			expect(prompt).toContain('Ignore loyalty/rewards cards');
+
+			const sanitized = sanitizeExtractedReceipt(
+				{
+					vendor_name: 'Engen Rabie Street',
+					amount: 641.35,
+					transaction_date: '2026-12-10 19:36',
+					payment_method: 'Visa Debit',
+					card_digits: '9566'
+				},
+				sampleCategories
+			);
+			expect(sanitized.vendorName).toBe('Engen Rabie Street');
+			expect(sanitized.amountCents).toBe(64135);
+			expect(sanitized.transactionDate).toBe('2026-12-10');
+			expect(sanitized.suggestedCategoryId).toBe('cat-fuel');
+			expect(sanitized.detectedCardDigits).toBe('9566');
 		});
 	});
 });

@@ -171,11 +171,76 @@ describe('POST /api/extract (TEST-US-010, TEST-US-027)', () => {
 		expect(body.data.suggestedCategoryId).toBe(VALID_CAT_ID);
 
 		expect(mockAiRun).toHaveBeenCalledWith(
-			'@cf/meta/llama-3.2-11b-vision-instruct',
+			'@cf/meta/llama-4-scout-17b-16e-instruct',
 			expect.objectContaining({
-				image: expect.stringMatching(/^data:image\/png;base64,/)
+				response_format: { type: 'json_object' },
+				messages: [
+					expect.objectContaining({
+						role: 'user',
+						content: expect.arrayContaining([
+							expect.objectContaining({ type: 'text', text: expect.any(String) }),
+							expect.objectContaining({
+								type: 'image_url',
+								image_url: {
+									url: expect.stringMatching(/^data:image\/png;base64,/)
+								}
+							})
+						])
+					})
+				]
 			})
 		);
+	});
+
+	it('handles parsed JSON object responses, OpenAI-style choices, and empty object fallback', async () => {
+		mockAiRun.mockResolvedValueOnce({
+			response: {
+				vendor_name: 'Engen Rabie Street',
+				amount: 641.35,
+				transaction_date: '2026-12-10 19:36',
+				card_digits: '9566'
+			}
+		});
+		const objRes = await POST(makeExtractEvent({}));
+		expect(objRes.status).toBe(200);
+		const objBody = (await objRes.json()) as {
+			success: boolean;
+			data: { vendorName: string; amountCents: number; transactionDate: string };
+		};
+		expect(objBody.success).toBe(true);
+		expect(objBody.data.vendorName).toBe('Engen Rabie Street');
+		expect(objBody.data.amountCents).toBe(64135);
+		expect(objBody.data.transactionDate).toBe('2026-12-10');
+
+		mockAiRun.mockResolvedValueOnce({
+			choices: [
+				{
+					message: {
+						content: JSON.stringify({
+							vendor_name: 'Checkers',
+							amount: 99.5,
+							transaction_date: '2026-12-11'
+						})
+					}
+				}
+			]
+		});
+		const choicesRes = await POST(makeExtractEvent({}));
+		expect(choicesRes.status).toBe(200);
+		const choicesBody = (await choicesRes.json()) as {
+			success: boolean;
+			data: { vendorName: string; amountCents: number };
+		};
+		expect(choicesBody.success).toBe(true);
+		expect(choicesBody.data.vendorName).toBe('Checkers');
+		expect(choicesBody.data.amountCents).toBe(9950);
+
+		mockAiRun.mockResolvedValueOnce({});
+		const emptyRes = await POST(makeExtractEvent({}));
+		expect(emptyRes.status).toBe(200);
+		const emptyBody = (await emptyRes.json()) as { success: boolean; fallback: boolean };
+		expect(emptyBody.success).toBe(false);
+		expect(emptyBody.fallback).toBe(true);
 	});
 
 	it('returns 400 on malformed multipart formData and falls back to defaultCompanyId', async () => {
@@ -243,17 +308,17 @@ describe('POST /api/extract (TEST-US-010, TEST-US-027)', () => {
 			mockAiRun.mockImplementationOnce(() => {
 				aiStarted();
 				return new Promise((_, reject) => {
-					setTimeout(() => reject(new Error('Late AI failure')), 5000);
+					setTimeout(() => reject(new Error('Late AI failure')), 20000);
 				});
 			});
 			const timeoutPromise = POST(makeExtractEvent({}));
 			await aiStartedPromise;
-			await vi.advanceTimersByTimeAsync(2600);
+			await vi.advanceTimersByTimeAsync(15100);
 			const timeoutRes = await timeoutPromise;
 			expect(timeoutRes.status).toBe(200);
 			const timeoutBody = (await timeoutRes.json()) as { fallback: boolean };
 			expect(timeoutBody.fallback).toBe(true);
-			await vi.advanceTimersByTimeAsync(3000);
+			await vi.advanceTimersByTimeAsync(6000);
 		} finally {
 			vi.useRealTimers();
 		}

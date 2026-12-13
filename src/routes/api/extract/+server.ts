@@ -10,7 +10,8 @@ import { ExtractReceiptSchema } from '$lib/validation/schemas';
 import { sanitizeExtractedReceipt, buildExtractionPrompt } from '$lib/domain/extraction';
 import { formatSastIsoDate } from '$lib/domain/billing';
 
-const AI_EXTRACTION_TIMEOUT_MS = 2500;
+const AI_VISION_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct' as const;
+const AI_EXTRACTION_TIMEOUT_MS = 15000;
 const BASE64_CHUNK_SIZE = 0x8000;
 
 function uint8ArrayToBase64DataUri(bytes: Uint8Array, mimeType: string): string {
@@ -128,10 +129,19 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 
 		if (platform.env.AI && typeof platform.env.AI.run === 'function') {
 			let timeoutId: ReturnType<typeof setTimeout> | undefined;
+			const startedAt = Date.now();
 			try {
-				const aiPromise = platform.env.AI.run('@cf/meta/llama-3.2-11b-vision-instruct', {
-					prompt: dynamicPrompt,
-					image: dataUri,
+				const aiPromise = platform.env.AI.run(AI_VISION_MODEL, {
+					messages: [
+						{
+							role: 'user',
+							content: [
+								{ type: 'text', text: dynamicPrompt },
+								{ type: 'image_url', image_url: { url: dataUri } }
+							]
+						}
+					],
+					response_format: { type: 'json_object' },
 					max_tokens: 512,
 					temperature: 0.1
 				});
@@ -147,13 +157,33 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
 
 				const response = (await Promise.race([aiPromise, timeoutPromise])) as {
 					response?: unknown;
+					choices?: Array<{ message?: { content?: unknown } }>;
+					vendor_name?: unknown;
+					vendor?: unknown;
+					amount?: unknown;
+					total?: unknown;
 				} | null;
-				rawOutput = response?.response ?? response ?? null;
+
+				const candidate = response?.response ?? response?.choices?.[0]?.message?.content ?? null;
+				if (candidate !== null && candidate !== undefined && candidate !== '') {
+					rawOutput = candidate;
+				} else if (
+					response &&
+					typeof response === 'object' &&
+					('vendor_name' in response ||
+						'vendor' in response ||
+						'amount' in response ||
+						'total' in response)
+				) {
+					rawOutput = response;
+				}
 			} catch (aiErr) {
-				console.warn(
-					'Cloudflare Workers AI extraction error, falling back to manual entry:',
-					aiErr
-				);
+				const errMsg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+				console.warn('Cloudflare Workers AI extraction error, falling back to manual entry:', {
+					model: AI_VISION_MODEL,
+					durationMs: Date.now() - startedAt,
+					error: errMsg
+				});
 			} finally {
 				if (timeoutId !== undefined) {
 					clearTimeout(timeoutId);
