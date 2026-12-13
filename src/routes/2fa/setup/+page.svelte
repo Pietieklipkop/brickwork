@@ -15,6 +15,17 @@
 		backupCodes: string[];
 	} | null>(null);
 
+	const activeSetupData = $derived(
+		setupData ??
+			(form && 'totpSvg' in form && typeof form.totpSvg === 'string'
+				? {
+						totpSvg: form.totpSvg,
+						manualSecret: typeof form.manualSecret === 'string' ? form.manualSecret : '',
+						backupCodes: Array.isArray(form.backupCodes) ? (form.backupCodes as string[]) : []
+					}
+				: null)
+	);
+
 	async function copyText(text: string, type: 'secret' | 'backup') {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -54,7 +65,7 @@
 		</div>
 	{/if}
 
-	{#if !setupData}
+	{#if !activeSetupData}
 		<form
 			method="POST"
 			action="?/enable"
@@ -119,12 +130,12 @@
 				<div class="mx-auto inline-block rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
 					<div class="h-44 w-44">
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-						{@html setupData.totpSvg}
+						{@html activeSetupData.totpSvg}
 					</div>
 				</div>
 			</div>
 
-			{#if setupData.manualSecret}
+			{#if activeSetupData.manualSecret}
 				<div
 					class="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60"
 				>
@@ -134,8 +145,8 @@
 						</span>
 						<button
 							type="button"
-							onclick={() => copyText(setupData?.manualSecret || '', 'secret')}
-							class="btn min-h-[48px] btn-ghost px-3 text-xs font-semibold"
+							onclick={() => copyText(activeSetupData?.manualSecret || '', 'secret')}
+							class="btn min-h-12 btn-ghost px-3 text-xs font-semibold"
 						>
 							{#if copiedSecret}
 								<Check class="mr-1 h-3.5 w-3.5 text-emerald-600" />
@@ -147,12 +158,12 @@
 						</button>
 					</div>
 					<code class="block font-mono text-xs break-all text-slate-800 dark:text-slate-200">
-						{setupData.manualSecret}
+						{activeSetupData.manualSecret}
 					</code>
 				</div>
 			{/if}
 
-			{#if setupData.backupCodes.length > 0}
+			{#if activeSetupData.backupCodes.length > 0}
 				<div
 					class="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/50 dark:bg-amber-950/30"
 				>
@@ -162,8 +173,8 @@
 						</span>
 						<button
 							type="button"
-							onclick={() => copyText(setupData?.backupCodes.join('\n') || '', 'backup')}
-							class="btn min-h-[48px] btn-ghost px-3 text-xs font-semibold text-amber-900 dark:text-amber-300"
+							onclick={() => copyText(activeSetupData?.backupCodes.join('\n') || '', 'backup')}
+							class="btn min-h-12 btn-ghost px-3 text-xs font-semibold text-amber-900 dark:text-amber-300"
 						>
 							{#if copiedBackup}
 								<Check class="mr-1 h-3.5 w-3.5 text-emerald-600" />
@@ -177,7 +188,7 @@
 					<div
 						class="grid grid-cols-2 gap-1.5 font-mono text-xs text-amber-950 dark:text-amber-200"
 					>
-						{#each setupData.backupCodes as code (code)}
+						{#each activeSetupData.backupCodes as code (code)}
 							<div class="rounded bg-white/80 px-2 py-1 text-center dark:bg-slate-900/60">
 								{code}
 							</div>
@@ -211,7 +222,7 @@
 						type="text"
 						inputmode="numeric"
 						autocomplete="one-time-code"
-						pattern="\d{6}"
+						pattern={'[0-9]{6}'}
 						maxlength="6"
 						required
 						class="input-bordered input h-12 w-full border-slate-300 bg-white text-center font-mono text-xl tracking-[0.4em] text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
@@ -229,7 +240,7 @@
 	<form action="/logout" method="POST" class="mt-6 text-center">
 		<button
 			type="submit"
-			class="btn min-h-[48px] btn-ghost text-sm font-semibold text-slate-600 dark:text-slate-400"
+			class="btn min-h-12 btn-ghost text-sm font-semibold text-slate-600 dark:text-slate-400"
 		>
 			Sign out and switch account
 		</button>

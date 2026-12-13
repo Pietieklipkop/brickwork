@@ -179,7 +179,7 @@
 					type="text"
 					inputmode="numeric"
 					maxlength="4"
-					pattern="[0-9]{4}"
+					pattern={'[0-9]{4}'}
 					bind:value={newCardNumber}
 					placeholder="e.g. 0855"
 					class="input-bordered input h-12 w-full bg-white font-mono text-sm text-slate-900 dark:bg-slate-900 dark:text-slate-100"
@@ -233,7 +233,7 @@
 									type="text"
 									inputmode="numeric"
 									maxlength="4"
-									pattern="[0-9]{4}"
+									pattern={'[0-9]{4}'}
 									bind:value={editCardNumber}
 									aria-label="Last 4 card digits"
 									placeholder="Last 4 digits"
