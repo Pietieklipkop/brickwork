@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { AlertCircle, CheckCircle2 } from '@lucide/svelte';
 	import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
@@ -85,9 +86,9 @@
 	{/if}
 
 	<div class="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-		Remember your password?{' '}
+		Remember your password?
 		<a
-			href="/login"
+			href={resolve('/login')}
 			class="inline-flex min-h-[48px] items-center font-bold text-emerald-700 hover:underline dark:text-emerald-400"
 		>
 			Back to sign in

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { AlertCircle } from '@lucide/svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
 
@@ -89,7 +90,7 @@
 			{method === 'totp' ? 'Use a backup code instead' : 'Use authenticator app instead'}
 		</button>
 		<a
-			href="/login"
+			href={resolve('/login')}
 			class="inline-flex min-h-[48px] items-center text-xs text-slate-500 hover:underline dark:text-slate-400"
 		>
 			Back to sign in

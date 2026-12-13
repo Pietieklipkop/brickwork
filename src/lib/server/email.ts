@@ -74,9 +74,12 @@ export async function sendPasswordResetEmail({
 				text: textBody
 			});
 			return { success: true };
-		} catch (err: any) {
+		} catch (err: unknown) {
 			console.error('Failed to send email via Cloudflare EMAIL binding:', err);
-			return { success: false, error: err?.message || 'Email delivery failed' };
+			return {
+				success: false,
+				error: err instanceof Error ? err.message : 'Email delivery failed'
+			};
 		}
 	}
 

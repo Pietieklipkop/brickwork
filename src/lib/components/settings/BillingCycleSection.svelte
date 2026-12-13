@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { Calendar } from '@lucide/svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
 	import { submitSettingsAction, type SettingsCompany } from './types';
@@ -12,23 +11,15 @@
 
 	let { monthStartDay, defaultCompanyId, companies }: Props = $props();
 
-	let cycleDay = $state(untrack(() => String(monthStartDay || 1)));
-	let selectedDefaultCompanyId = $state(untrack(() => defaultCompanyId || companies[0]?.id || ''));
+	let cycleDay = $derived(String(monthStartDay || 1));
+	let selectedDefaultCompanyId = $derived(
+		defaultCompanyId && companies.some((c) => c.id === defaultCompanyId)
+			? defaultCompanyId
+			: (companies[0]?.id ?? '')
+	);
 	let isSavingCycle = $state(false);
 	let isSavingDefault = $state(false);
 	let feedback = $state<{ type: 'success' | 'error'; text: string } | null>(null);
-
-	$effect(() => {
-		cycleDay = String(monthStartDay || 1);
-	});
-
-	$effect(() => {
-		const validDefault =
-			defaultCompanyId && companies.some((c) => c.id === defaultCompanyId)
-				? defaultCompanyId
-				: (companies[0]?.id ?? '');
-		selectedDefaultCompanyId = validDefault;
-	});
 
 	async function handleSaveCycle(e: Event) {
 		e.preventDefault();

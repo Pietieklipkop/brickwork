@@ -100,7 +100,7 @@ export function parseDecimalStringToCents(input: string | number | null | undefi
 	const centsPartStr = decimalSegment.replace(/[^\d]/g, '');
 
 	// Ensure 2-digit cents precision (e.g. "5" -> 50, "50" -> 50, "505" -> 51)
-	let centsPart = 0;
+	let centsPart: number;
 	if (centsPartStr.length === 0) {
 		centsPart = 0;
 	} else if (centsPartStr.length === 1) {

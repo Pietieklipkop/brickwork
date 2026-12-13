@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Camera, LayoutDashboard, Receipt, Settings } from '@lucide/svelte';
 
+	type TabHref = '/dashboard' | '/capture' | '/expenses' | '/settings';
+
 	interface NavItem {
 		label: string;
-		href: string;
+		href: TabHref;
 		icon: 'dashboard' | 'capture' | 'expenses' | 'settings';
 	}
 
@@ -33,7 +36,7 @@
 			{#if item.icon === 'capture'}
 				<!-- Special Prominent Center Shutter Button -->
 				<a
-					href={item.href}
+					href={resolve(item.href)}
 					aria-current={isActive(item.href) ? 'page' : undefined}
 					class="group relative -top-3 flex min-h-12 min-w-14 flex-col items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					aria-label="Capture Receipt at Point of Purchase"
@@ -47,7 +50,7 @@
 				</a>
 			{:else}
 				<a
-					href={item.href}
+					href={resolve(item.href)}
 					aria-current={isActive(item.href) ? 'page' : undefined}
 					class="group flex min-h-12 min-w-14 flex-col items-center justify-center rounded-lg py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {isActive(
 						item.href

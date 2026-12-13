@@ -33,22 +33,5 @@ export default defineConfig(
 				parser: ts.parser
 			}
 		}
-	},
-	{
-		// Temporary Stage 1 baseline: pre-existing debt tracked for Stage 3 rev-it slices.
-		// Restore to 'error' (remove this block) in Stage 4 once all slices are remediated.
-		rules: {
-			'@typescript-eslint/no-explicit-any': 'warn',
-			'@typescript-eslint/no-unused-vars': 'warn',
-			'no-empty': 'warn',
-			'no-useless-assignment': 'warn',
-			'no-useless-escape': 'warn',
-			'svelte/no-navigation-without-resolve': 'warn',
-			'svelte/no-unused-svelte-ignore': 'warn',
-			'svelte/no-useless-mustaches': 'warn',
-			'svelte/prefer-svelte-reactivity': 'warn',
-			'svelte/prefer-writable-derived': 'warn',
-			'svelte/require-each-key': 'warn'
-		}
 	}
 );
