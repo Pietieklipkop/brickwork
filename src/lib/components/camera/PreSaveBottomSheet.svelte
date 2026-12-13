@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { Check, X } from '@lucide/svelte';
+	import { Check, Crop, X } from '@lucide/svelte';
 	import CurrencyInputField from '$lib/components/forms/CurrencyInputField.svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
 	import { formatSastIsoDate } from '$lib/domain/billing';
@@ -24,8 +24,11 @@
 		categories: CategoryOption[];
 		paymentAccounts: AccountOption[];
 		isSaving?: boolean;
+		paused?: boolean;
 		isPersonal?: boolean;
 		businessCompanies?: Array<{ id: string; name: string }>;
+		canAdjustCorners?: boolean;
+		onadjustcorners?: () => void;
 		onsave: (expense: {
 			vendorName: string;
 			amountCents: number;
@@ -45,8 +48,11 @@
 		categories = [],
 		paymentAccounts = [],
 		isSaving = false,
+		paused = false,
 		isPersonal = false,
 		businessCompanies = [],
+		canAdjustCorners = false,
+		onadjustcorners,
 		onsave,
 		oncancel
 	}: Props = $props();
@@ -117,6 +123,7 @@
 	}
 
 	function handleKeydown(e: KeyboardEvent) {
+		if (paused) return;
 		if (e.key === 'Escape') {
 			if (isEnlarged) {
 				e.preventDefault();
@@ -259,6 +266,20 @@
 						<p class="text-slate-600 dark:text-slate-400">
 							Tap thumbnail to inspect full receipt. Stored in R2 bucket.
 						</p>
+						{#if canAdjustCorners && onadjustcorners}
+							<button
+								type="button"
+								onclick={onadjustcorners}
+								disabled={isSaving}
+								class="mt-1 inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+							>
+								<Crop
+									class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
+									aria-hidden="true"
+								/>
+								<span>Adjust Corners</span>
+							</button>
+						{/if}
 					</div>
 				</div>
 			{/if}

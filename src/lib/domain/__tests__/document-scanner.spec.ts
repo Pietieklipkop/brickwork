@@ -16,9 +16,13 @@ import {
 	unwarpQuadRGBA,
 	sampleBilinearRGBA,
 	findMaxAreaQuadFromHull,
+	padQuad,
+	getQuadInteriorAnglesDeg,
+	calculateQuadSharpness,
 	type Point,
 	type Quad
 } from '../document-scanner';
+import { calculateVisibleVideoRoi } from '../image-filters';
 
 describe('Document Scanner & Homography Dewarping', () => {
 	it('calculates Euclidean distance accurately', () => {
@@ -397,5 +401,115 @@ describe('Document Scanner & Homography Dewarping', () => {
 				8
 			)
 		).toThrow();
+	});
+
+	it('isolates the centered receipt quad even when bright desk glare exists elsewhere', () => {
+		const width = 200;
+		const height = 240;
+		const gray = new Uint8Array(width * height).fill(28);
+
+		// Bright centered receipt (x: 55..145, y: 40..200)
+		for (let y = 40; y <= 200; y++) {
+			for (let x = 55; x <= 145; x++) {
+				gray[y * width + x] = 242;
+			}
+		}
+
+		// Disconnected bright desk glare blob near top-left (x: 4..26, y: 4..28)
+		for (let y = 4; y <= 28; y++) {
+			for (let x = 4; x <= 26; x++) {
+				gray[y * width + x] = 250;
+			}
+		}
+
+		const quad = detectReceiptQuad(gray, width, height);
+		expect(quad).not.toBeNull();
+		if (quad) {
+			// Should lock onto the receipt (~0.275..0.725 in X), not merge the top-left glare (x=0.02)
+			expect(quad[0].x).toBeGreaterThan(0.2);
+			expect(quad[1].x).toBeLessThan(0.8);
+			expect(quad[0].y).toBeGreaterThan(0.1);
+			expect(quad[2].y).toBeLessThan(0.9);
+		}
+	});
+
+	it('falls back to Sobel edge-guided detection on light-on-light surfaces', () => {
+		const width = 200;
+		const height = 240;
+		// Light desk (215) with slightly brighter receipt (225) and crisp dark shadow border (110)
+		const gray = new Uint8Array(width * height).fill(215);
+		for (let y = 45; y <= 195; y++) {
+			for (let x = 50; x <= 150; x++) {
+				const isBorder = x <= 53 || x >= 147 || y <= 48 || y >= 192;
+				gray[y * width + x] = isBorder ? 110 : 225;
+			}
+		}
+
+		const quad = detectReceiptQuad(gray, width, height);
+		expect(quad).not.toBeNull();
+		if (quad) {
+			expect(quad[0].x).toBeGreaterThan(0.18);
+			expect(quad[1].x).toBeLessThan(0.82);
+			expect(quad[0].y).toBeGreaterThan(0.12);
+			expect(quad[2].y).toBeLessThan(0.88);
+		}
+	});
+
+	it('respects ROI viewport masking and rejects uniform frames', () => {
+		const width = 200;
+		const height = 200;
+		const uniform = new Uint8Array(width * height).fill(180);
+		expect(detectReceiptQuad(uniform, width, height)).toBeNull();
+
+		// Put a bright rectangle strictly in the left off-screen crop margin (x: 5..35)
+		const offscreenOnly = new Uint8Array(width * height).fill(25);
+		for (let y = 30; y <= 170; y++) {
+			for (let x = 5; x <= 35; x++) {
+				offscreenOnly[y * width + x] = 240;
+			}
+		}
+		const roi = calculateVisibleVideoRoi(100, 200, 200, 200);
+		expect(roi.x).toBeCloseTo(0.25, 2);
+		expect(roi.width).toBeCloseTo(0.5, 2);
+		expect(detectReceiptQuad(offscreenOnly, width, height, { roi })).toBeNull();
+
+		// Textured pattern (e.g. wood grain / cloth) with no receipt must be rejected
+		const textured = new Uint8Array(width * height);
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				textured[y * width + x] = 120 + ((x * 7 + y * 13) % 45);
+			}
+		}
+		expect(detectReceiptQuad(textured, width, height)).toBeNull();
+	});
+
+	it('pads quads safely, validates interior angles, and scores quad sharpness', () => {
+		const q: Quad = [
+			{ x: 0.2, y: 0.2 },
+			{ x: 0.8, y: 0.2 },
+			{ x: 0.8, y: 0.8 },
+			{ x: 0.2, y: 0.8 }
+		];
+		const padded = padQuad(q, 0.02);
+		expect(padded[0].x).toBeLessThan(0.2);
+		expect(padded[0].y).toBeLessThan(0.2);
+		expect(padded[2].x).toBeGreaterThan(0.8);
+		expect(padded[2].y).toBeGreaterThan(0.8);
+
+		const angles = getQuadInteriorAnglesDeg(q);
+		for (const a of angles) {
+			expect(a).toBeCloseTo(90, 1);
+		}
+
+		// High-contrast checkerboard inside quad should have high sharpness
+		const w = 100;
+		const h = 100;
+		const gray = new Uint8Array(w * h).fill(200);
+		for (let y = 30; y < 70; y++) {
+			for (let x = 30; x < 70; x++) {
+				gray[y * w + x] = (x + y) % 2 === 0 ? 240 : 40;
+			}
+		}
+		expect(calculateQuadSharpness(gray, w, h, q)).toBeGreaterThan(100);
 	});
 });

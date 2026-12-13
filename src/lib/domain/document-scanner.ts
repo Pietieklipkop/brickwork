@@ -20,6 +20,13 @@ export interface Point {
 	y: number;
 }
 
+export interface NormalizedRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
 /**
  * 4 ordered points representing:
  * [0]: Top-Left (TL)
@@ -587,8 +594,407 @@ export function findMaxAreaQuadFromHull(hull: Point[]): Quad | null {
 }
 
 /**
+ * Applies a fast 3x3 integer Gaussian-weighted smoothing pass to suppress sensor noise
+ * before thresholding and Sobel edge detection.
+ */
+export function boxBlur3x3(gray: Uint8Array, width: number, height: number): Uint8Array {
+	if (width < 3 || height < 3 || gray.length < width * height) {
+		return gray.slice();
+	}
+	const out = new Uint8Array(width * height);
+	out.set(gray.subarray(0, width), 0);
+	out.set(gray.subarray((height - 1) * width, height * width), (height - 1) * width);
+
+	for (let y = 1; y < height - 1; y++) {
+		const prev = (y - 1) * width;
+		const row = y * width;
+		const next = (y + 1) * width;
+		out[row] = gray[row];
+		out[row + width - 1] = gray[row + width - 1];
+
+		for (let x = 1; x < width - 1; x++) {
+			const sum =
+				gray[prev + x - 1] +
+				gray[prev + x] * 2 +
+				gray[prev + x + 1] +
+				gray[row + x - 1] * 2 +
+				gray[row + x] * 4 +
+				gray[row + x + 1] * 2 +
+				gray[next + x - 1] +
+				gray[next + x] * 2 +
+				gray[next + x + 1];
+			out[row + x] = sum >> 4;
+		}
+	}
+	return out;
+}
+
+/**
+ * Computes a fast 3x3 Sobel gradient magnitude map (0..255).
+ */
+export function computeSobelMagnitude(gray: Uint8Array, width: number, height: number): Uint8Array {
+	const out = new Uint8Array(width * height);
+	if (width < 3 || height < 3 || gray.length < width * height) return out;
+
+	for (let y = 1; y < height - 1; y++) {
+		const prev = (y - 1) * width;
+		const row = y * width;
+		const next = (y + 1) * width;
+		for (let x = 1; x < width - 1; x++) {
+			const tl = gray[prev + x - 1];
+			const tc = gray[prev + x];
+			const tr = gray[prev + x + 1];
+			const ml = gray[row + x - 1];
+			const mr = gray[row + x + 1];
+			const bl = gray[next + x - 1];
+			const bc = gray[next + x];
+			const br = gray[next + x + 1];
+
+			const gx = -tl + tr - 2 * ml + 2 * mr - bl + br;
+			const gy = -tl - 2 * tc - tr + bl + 2 * bc + br;
+			const mag = (Math.abs(gx) + Math.abs(gy)) >> 2;
+			out[row + x] = mag > 255 ? 255 : mag;
+		}
+	}
+	return out;
+}
+
+/**
+ * Expands a normalized [0..1] quad outward from its centroid by `margin`
+ * of its bounding dimensions (default 2%), clamped to [0, 1].
+ */
+export function padQuad(quad: Quad, margin = 0.02): Quad {
+	if (!Number.isFinite(margin) || margin <= 0) return quad;
+	const xs = quad.map((p) => p.x);
+	const ys = quad.map((p) => p.y);
+	const spanX = Math.max(...xs) - Math.min(...xs);
+	const spanY = Math.max(...ys) - Math.min(...ys);
+	const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) / 4;
+	const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) / 4;
+
+	return quad.map((p) => {
+		const dx = p.x - cx;
+		const dy = p.y - cy;
+		const nx = Math.min(1, Math.max(0, p.x + Math.sign(dx) * spanX * margin));
+		const ny = Math.min(1, Math.max(0, p.y + Math.sign(dy) * spanY * margin));
+		return { x: nx, y: ny };
+	}) as Quad;
+}
+
+/**
+ * Returns the 4 interior angles (in degrees) of a Quad.
+ */
+export function getQuadInteriorAnglesDeg(quad: Quad): [number, number, number, number] {
+	const angles: [number, number, number, number] = [0, 0, 0, 0];
+	for (let i = 0; i < 4; i++) {
+		const prev = quad[(i + 3) % 4];
+		const curr = quad[i];
+		const next = quad[(i + 1) % 4];
+		const v1x = prev.x - curr.x;
+		const v1y = prev.y - curr.y;
+		const v2x = next.x - curr.x;
+		const v2y = next.y - curr.y;
+		const mag = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+		if (mag < 1e-9) {
+			angles[i] = 0;
+			continue;
+		}
+		const cos = Math.min(1, Math.max(-1, (v1x * v2x + v1y * v2y) / mag));
+		angles[i] = (Math.acos(cos) * 180) / Math.PI;
+	}
+	return angles;
+}
+
+/**
+ * Computes Laplacian focus variance strictly inside the detected quad's inset bounding box
+ * so background desk edges do not inflate sharpness readings.
+ */
+export function calculateQuadSharpness(
+	gray: Uint8Array,
+	width: number,
+	height: number,
+	quad: Quad
+): number {
+	if (width < 5 || height < 5 || gray.length < width * height) return 0;
+	const xs = quad.map((p) => p.x * width);
+	const ys = quad.map((p) => p.y * height);
+	const minX = Math.min(...xs);
+	const maxX = Math.max(...xs);
+	const minY = Math.min(...ys);
+	const maxY = Math.max(...ys);
+
+	const insetX = (maxX - minX) * 0.05;
+	const insetY = (maxY - minY) * 0.05;
+	const x0 = Math.max(1, Math.floor(minX + insetX));
+	const x1 = Math.min(width - 2, Math.ceil(maxX - insetX));
+	const y0 = Math.max(1, Math.floor(minY + insetY));
+	const y1 = Math.min(height - 2, Math.ceil(maxY - insetY));
+	if (x1 <= x0 || y1 <= y0) return 0;
+
+	let sum = 0;
+	let sumSq = 0;
+	let count = 0;
+	const stride = Math.max(1, Math.floor(Math.min(x1 - x0, y1 - y0) / 120));
+
+	for (let y = y0; y <= y1; y += stride) {
+		const rowOffset = y * width;
+		const prevRow = (y - 1) * width;
+		const nextRow = (y + 1) * width;
+		for (let x = x0; x <= x1; x += stride) {
+			const lap = Math.abs(
+				4 * gray[rowOffset + x] -
+					gray[prevRow + x] -
+					gray[nextRow + x] -
+					gray[rowOffset + x - 1] -
+					gray[rowOffset + x + 1]
+			);
+			sum += lap;
+			sumSq += lap * lap;
+			count++;
+		}
+	}
+
+	if (count === 0) return 0;
+	const mean = sum / count;
+	return Math.max(0, sumSq / count - mean * mean);
+}
+
+function calculateOtsuThresholdInRoi(
+	gray: Uint8Array,
+	width: number,
+	x0: number,
+	y0: number,
+	x1: number,
+	y1: number
+): number {
+	const histogram = new Int32Array(256);
+	let total = 0;
+	for (let y = y0; y < y1; y++) {
+		const row = y * width;
+		for (let x = x0; x < x1; x++) {
+			histogram[gray[row + x]]++;
+			total++;
+		}
+	}
+	if (total === 0) return 128;
+
+	let sum = 0;
+	for (let i = 0; i < 256; i++) sum += i * histogram[i];
+
+	let sumB = 0;
+	let wB = 0;
+	let maxVariance = 0;
+	let threshold = 128;
+	for (let t = 0; t < 256; t++) {
+		wB += histogram[t];
+		if (wB === 0) continue;
+		const wF = total - wB;
+		if (wF === 0) break;
+		sumB += t * histogram[t];
+		const mB = sumB / wB;
+		const mF = (sum - sumB) / wF;
+		const variance = wB * wF * (mB - mF) * (mB - mF);
+		if (variance > maxVariance) {
+			maxVariance = variance;
+			threshold = t;
+		}
+	}
+	return threshold;
+}
+
+interface GridComponent {
+	cells: number[];
+	boundaryPoints: Point[];
+}
+
+function extractTopConnectedComponents(
+	mask: Uint8Array,
+	gw: number,
+	gh: number,
+	roiX0: number,
+	roiY0: number,
+	step: number,
+	minCells = 12,
+	maxComponents = 3
+): GridComponent[] {
+	const visited = new Uint8Array(gw * gh);
+	const queue = new Int32Array(gw * gh);
+	const components: GridComponent[] = [];
+
+	for (let startIdx = 0; startIdx < gw * gh; startIdx++) {
+		if (mask[startIdx] === 0 || visited[startIdx] === 1) continue;
+
+		let head = 0;
+		let tail = 0;
+		queue[tail++] = startIdx;
+		visited[startIdx] = 1;
+
+		const cells: number[] = [];
+		const boundaryPoints: Point[] = [];
+
+		while (head < tail) {
+			const idx = queue[head++];
+			cells.push(idx);
+			const gx = idx % gw;
+			const gy = (idx - gx) / gw;
+
+			let isBoundary = gx === 0 || gx === gw - 1 || gy === 0 || gy === gh - 1;
+			const neighbors = [
+				gx > 0 ? idx - 1 : -1,
+				gx < gw - 1 ? idx + 1 : -1,
+				gy > 0 ? idx - gw : -1,
+				gy < gh - 1 ? idx + gw : -1
+			];
+
+			for (const nIdx of neighbors) {
+				if (nIdx === -1) continue;
+				if (mask[nIdx] === 0) {
+					isBoundary = true;
+				} else if (visited[nIdx] === 0) {
+					visited[nIdx] = 1;
+					queue[tail++] = nIdx;
+				}
+			}
+
+			if (isBoundary) {
+				boundaryPoints.push({
+					x: roiX0 + gx * step,
+					y: roiY0 + gy * step
+				});
+			}
+		}
+
+		if (cells.length >= minCells && boundaryPoints.length >= 4) {
+			components.push({ cells, boundaryPoints });
+		}
+	}
+
+	components.sort((a, b) => b.cells.length - a.cells.length);
+	return components.slice(0, maxComponents);
+}
+
+function sampleEdgeGradientSupport(
+	grad: Uint8Array,
+	width: number,
+	height: number,
+	quad: Quad,
+	step: number
+): number {
+	const samplesPerEdge = 14;
+	const searchRadius = Math.max(2, step);
+	let hitCount = 0;
+	let totalSamples = 0;
+
+	for (let e = 0; e < 4; e++) {
+		const p0 = quad[e];
+		const p1 = quad[(e + 1) % 4];
+		const edx = p1.x - p0.x;
+		const edy = p1.y - p0.y;
+		const len = Math.hypot(edx, edy);
+		if (len < 1e-3) continue;
+		const nx = -edy / len;
+		const ny = edx / len;
+
+		for (let s = 1; s < samplesPerEdge; s++) {
+			const t = s / samplesPerEdge;
+			const bx = p0.x + edx * t;
+			const by = p0.y + edy * t;
+			let maxGrad = 0;
+			for (
+				let d = -searchRadius;
+				d <= searchRadius;
+				d += Math.max(1, Math.floor(searchRadius / 2))
+			) {
+				const px = Math.min(width - 1, Math.max(0, Math.round(bx + nx * d)));
+				const py = Math.min(height - 1, Math.max(0, Math.round(by + ny * d)));
+				const g = grad[py * width + px];
+				if (g > maxGrad) maxGrad = g;
+			}
+			totalSamples++;
+			if (maxGrad >= 14) hitCount++;
+		}
+	}
+
+	return totalSamples > 0 ? hitCount / totalSamples : 0;
+}
+
+function scoreCandidateQuad(
+	quad: Quad,
+	grad: Uint8Array,
+	width: number,
+	height: number,
+	roiX0: number,
+	roiY0: number,
+	roiX1: number,
+	roiY1: number,
+	step: number,
+	minAreaFraction: number,
+	maxAreaFraction: number,
+	blobArea: number | null
+): number {
+	if (!isConvexQuad(quad)) return -1;
+
+	const roiW = Math.max(1, roiX1 - roiX0);
+	const roiH = Math.max(1, roiY1 - roiY0);
+	const area = quadArea(quad);
+	const areaFraction = area / (roiW * roiH);
+	if (areaFraction < minAreaFraction || areaFraction > maxAreaFraction) return -1;
+
+	const angles = getQuadInteriorAnglesDeg(quad);
+	for (const angle of angles) {
+		if (angle < 45 || angle > 135) return -1;
+	}
+
+	const wAvg = (distance(quad[0], quad[1]) + distance(quad[3], quad[2])) * 0.5;
+	const hAvg = (distance(quad[0], quad[3]) + distance(quad[1], quad[2])) * 0.5;
+	if (wAvg < 8 || hAvg < 8) return -1;
+	const aspect = wAvg / hAvg;
+	if (aspect < 0.18 || aspect > 3.8) return -1;
+
+	const solidity = blobArea !== null ? Math.min(1.1, blobArea / area) : 0;
+	if (blobArea !== null && solidity < 0.62) return -1;
+
+	const edgeSupport = sampleEdgeGradientSupport(grad, width, height, quad, step);
+	if (blobArea !== null) {
+		if (edgeSupport < 0.14) return -1;
+	} else {
+		// Pass 2 (Sobel edge-guided): require strong rectangular border alignment to prevent textured-desk false positives
+		if (edgeSupport < 0.42) return -1;
+	}
+
+	const cx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25;
+	const cy = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25;
+	const roiCx = roiX0 + roiW * 0.5;
+	const roiCy = roiY0 + roiH * 0.5;
+	const centerDist = Math.hypot((cx - roiCx) / roiW, (cy - roiCy) / roiH);
+	const centerScore = Math.max(0, 1 - centerDist * 1.4);
+
+	const borderMargin = Math.max(2, step * 1.5);
+	let borderTouches = 0;
+	for (const p of quad) {
+		if (
+			p.x <= roiX0 + borderMargin ||
+			p.x >= roiX1 - borderMargin ||
+			p.y <= roiY0 + borderMargin ||
+			p.y >= roiY1 - borderMargin
+		) {
+			borderTouches++;
+		}
+	}
+
+	if (blobArea === null) {
+		return edgeSupport * 0.68 + centerScore * 0.32 - borderTouches * 0.08;
+	}
+
+	return (
+		edgeSupport * 0.5 + Math.min(1, solidity) * 0.25 + centerScore * 0.25 - borderTouches * 0.08
+	);
+}
+
+/**
  * Detects the 4 corners of a receipt in a grayscale image.
- * Uses adaptive multi-threshold Otsu binarization, boundary contouring, and maximal convex quadrilateral fitting.
+ * Uses 3x3 smoothing, connected-component paper isolation, Sobel edge-guided fallback
+ * for light-on-light surfaces, and multi-factor geometric + gradient scoring.
  * Returns normalized Quad (coordinates in 0.0 to 1.0 range) or null if no valid document found.
  */
 export function detectReceiptQuad(
@@ -599,72 +1005,171 @@ export function detectReceiptQuad(
 		minAreaFraction?: number;
 		maxAreaFraction?: number;
 		brightnessBias?: number;
+		roi?: NormalizedRect;
 	} = {}
 ): Quad | null {
 	if (width < 30 || height < 30 || gray.length < width * height) return null;
 
 	const minAreaFraction = options.minAreaFraction ?? 0.1;
 	const maxAreaFraction = options.maxAreaFraction ?? 0.95;
+	const roi = options.roi ?? { x: 0, y: 0, width: 1, height: 1 };
 
-	// Calculate base Otsu threshold on the downscaled frame
-	const otsu = calculateOtsuThreshold(gray);
+	const rx = Math.min(1, Math.max(0, roi.x));
+	const ry = Math.min(1, Math.max(0, roi.y));
+	const rw = Math.min(1 - rx, Math.max(0.1, roi.width));
+	const rh = Math.min(1 - ry, Math.max(0.1, roi.height));
+
+	const roiX0 = Math.max(1, Math.floor(rx * width));
+	const roiY0 = Math.max(1, Math.floor(ry * height));
+	const roiX1 = Math.min(width - 1, Math.ceil((rx + rw) * width));
+	const roiY1 = Math.min(height - 1, Math.ceil((ry + rh) * height));
+	const roiW = roiX1 - roiX0;
+	const roiH = roiY1 - roiY0;
+	if (roiW < 24 || roiH < 24) return null;
+
+	const blurred = boxBlur3x3(gray, width, height);
+	const grad = computeSobelMagnitude(blurred, width, height);
+
+	const otsu = calculateOtsuThresholdInRoi(blurred, width, roiX0, roiY0, roiX1, roiY1);
 	const candidateThresholds = [
 		otsu + (options.brightnessBias ?? 0),
-		Math.max(35, otsu - 20),
-		Math.min(235, otsu + 20)
+		Math.max(40, otsu - 18),
+		Math.min(230, otsu + 18)
 	];
 
-	const step = Math.max(2, Math.floor(Math.min(width, height) / 80));
-	const totalArea = width * height;
+	const step = Math.max(2, Math.floor(Math.min(roiW, roiH) / 64));
+	const gw = Math.floor((roiW - 1) / step) + 1;
+	const gh = Math.floor((roiH - 1) / step) + 1;
+	if (gw < 6 || gh < 6) return null;
+
 	const invW = 1 / width;
 	const invH = 1 / height;
+	let bestQuad: Quad | null = null;
+	let bestScore = 0.32;
 
+	// Pass 1: Bright-paper connected-component isolation
+	const fgMask = new Uint8Array(gw * gh);
 	for (const threshold of candidateThresholds) {
-		const edgePoints: Point[] = [];
+		fgMask.fill(0);
+		for (let gy = 0; gy < gh; gy++) {
+			const py = roiY0 + gy * step;
+			const row = py * width;
+			for (let gx = 0; gx < gw; gx++) {
+				const px = roiX0 + gx * step;
+				if (blurred[row + px] >= threshold) {
+					fgMask[gy * gw + gx] = 1;
+				}
+			}
+		}
 
-		for (let y = step; y < height - step; y += step) {
-			const row = y * width;
-			for (let x = step; x < width - step; x += step) {
-				const val = gray[row + x];
-				if (val >= threshold) {
-					// Check if near boundary (neighbor < threshold)
-					const left = gray[row + x - step];
-					const right = gray[row + x + step];
-					const top = gray[(y - step) * width + x];
-					const bottom = gray[(y + step) * width + x];
+		const components = extractTopConnectedComponents(fgMask, gw, gh, roiX0, roiY0, step, 12, 3);
+		for (const comp of components) {
+			const hull = convexHull(comp.boundaryPoints);
+			if (hull.length < 4) continue;
+			const candidate = findMaxAreaQuadFromHull(hull);
+			if (!candidate) continue;
 
-					if (left < threshold || right < threshold || top < threshold || bottom < threshold) {
-						edgePoints.push({ x, y });
+			const blobArea = comp.cells.length * step * step;
+			const score = scoreCandidateQuad(
+				candidate,
+				grad,
+				width,
+				height,
+				roiX0,
+				roiY0,
+				roiX1,
+				roiY1,
+				step,
+				minAreaFraction,
+				maxAreaFraction,
+				blobArea
+			);
+			if (score > bestScore) {
+				bestScore = score;
+				bestQuad = candidate;
+			}
+		}
+	}
+
+	// Pass 2: Sobel edge-guided fallback for light-on-light surfaces
+	if (!bestQuad) {
+		let gradSum = 0;
+		let gradCount = 0;
+		for (let gy = 0; gy < gh; gy++) {
+			const row = (roiY0 + gy * step) * width;
+			for (let gx = 0; gx < gw; gx++) {
+				gradSum += grad[row + roiX0 + gx * step];
+				gradCount++;
+			}
+		}
+		const edgeThresh = Math.max(18, gradCount > 0 ? Math.round((gradSum / gradCount) * 1.9) : 22);
+
+		const edgeMask = new Uint8Array(gw * gh);
+		for (let gy = 0; gy < gh; gy++) {
+			const py = roiY0 + gy * step;
+			const row = py * width;
+			for (let gx = 0; gx < gw; gx++) {
+				const px = roiX0 + gx * step;
+				if (grad[row + px] >= edgeThresh) {
+					for (let dy = -1; dy <= 1; dy++) {
+						const ngy = gy + dy;
+						if (ngy < 0 || ngy >= gh) continue;
+						for (let dx = -1; dx <= 1; dx++) {
+							const ngx = gx + dx;
+							if (ngx >= 0 && ngx < gw) {
+								edgeMask[ngy * gw + ngx] = 1;
+							}
+						}
 					}
 				}
 			}
 		}
 
-		if (edgePoints.length < 16) continue;
+		const edgeComponents = extractTopConnectedComponents(
+			edgeMask,
+			gw,
+			gh,
+			roiX0,
+			roiY0,
+			step,
+			16,
+			3
+		);
+		for (const comp of edgeComponents) {
+			const hull = convexHull(comp.boundaryPoints);
+			if (hull.length < 4) continue;
+			const candidate = findMaxAreaQuadFromHull(hull);
+			if (!candidate) continue;
 
-		// Compute Convex Hull of the paper edges
-		const hull = convexHull(edgePoints);
-		if (hull.length < 4) continue;
-
-		// Select 4 maximal-area corners from the convex hull
-		const bestQuad = findMaxAreaQuadFromHull(hull);
-		if (!bestQuad) continue;
-
-		const area = quadArea(bestQuad);
-		const areaFraction = area / totalArea;
-
-		if (areaFraction >= minAreaFraction && areaFraction <= maxAreaFraction) {
-			// Found valid document quadrilateral
-			return [
-				{ x: bestQuad[0].x * invW, y: bestQuad[0].y * invH },
-				{ x: bestQuad[1].x * invW, y: bestQuad[1].y * invH },
-				{ x: bestQuad[2].x * invW, y: bestQuad[2].y * invH },
-				{ x: bestQuad[3].x * invW, y: bestQuad[3].y * invH }
-			];
+			const score = scoreCandidateQuad(
+				candidate,
+				grad,
+				width,
+				height,
+				roiX0,
+				roiY0,
+				roiX1,
+				roiY1,
+				step,
+				minAreaFraction,
+				maxAreaFraction,
+				null
+			);
+			if (score >= 0.46 && score > bestScore) {
+				bestScore = score;
+				bestQuad = candidate;
+			}
 		}
 	}
 
-	return null;
+	if (!bestQuad) return null;
+
+	return [
+		{ x: bestQuad[0].x * invW, y: bestQuad[0].y * invH },
+		{ x: bestQuad[1].x * invW, y: bestQuad[1].y * invH },
+		{ x: bestQuad[2].x * invW, y: bestQuad[2].y * invH },
+		{ x: bestQuad[3].x * invW, y: bestQuad[3].y * invH }
+	];
 }
 
 /**

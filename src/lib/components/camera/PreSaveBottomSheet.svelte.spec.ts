@@ -125,4 +125,31 @@ describe('PreSaveBottomSheet.svelte (AC-16 Reimbursable Expenses)', () => {
 			})
 		);
 	});
+
+	it('renders optional Adjust Corners button when canAdjustCorners is true', async () => {
+		const onadjustcorners = vi.fn();
+		render(PreSaveBottomSheet, {
+			extractedData: {
+				vendorName: 'Woolworths',
+				amountCents: 12000,
+				transactionDate: '2026-09-20',
+				suggestedCategoryId: 'cat-1',
+				confidence: 0.9
+			},
+			previewUrl:
+				'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+			categories: dummyCategories,
+			paymentAccounts: dummyAccounts,
+			isPersonal: false,
+			canAdjustCorners: true,
+			onadjustcorners,
+			onsave: vi.fn(),
+			oncancel: vi.fn()
+		});
+
+		const adjustBtn = page.getByRole('button', { name: 'Adjust Corners' });
+		await expect.element(adjustBtn).toBeInTheDocument();
+		await adjustBtn.click();
+		expect(onadjustcorners).toHaveBeenCalledTimes(1);
+	});
 });

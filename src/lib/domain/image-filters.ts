@@ -15,17 +15,23 @@ import {
 	fitWithinMaxDimension,
 	isConvexQuad,
 	MAX_SCANNER_DIMENSION,
+	padQuad,
+	type NormalizedRect,
 	type Quad
 } from './document-scanner';
 export {
+	calculateQuadSharpness,
 	dewarpQuadCanvas,
+	getQuadInteriorAnglesDeg,
 	isConvexQuad,
 	detectReceiptQuad,
 	orderQuadPoints,
+	padQuad,
 	smoothQuad,
 	quadMovement,
-	type Quad,
-	type Point
+	type NormalizedRect,
+	type Point,
+	type Quad
 } from './document-scanner';
 
 export const MAX_CLIENT_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB pre-compression limit (US-009)
@@ -43,6 +49,31 @@ export interface BoundingBox {
 	y: number;
 	width: number;
 	height: number;
+}
+
+/**
+ * Calculates the visible normalized [0..1] video region under CSS `object-cover`.
+ */
+export function calculateVisibleVideoRoi(
+	containerWidth: number,
+	containerHeight: number,
+	videoWidth: number,
+	videoHeight: number
+): NormalizedRect {
+	if (containerWidth <= 0 || containerHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) {
+		return { x: 0, y: 0, width: 1, height: 1 };
+	}
+	const scale = Math.max(containerWidth / videoWidth, containerHeight / videoHeight);
+	const renderedWidth = videoWidth * scale;
+	const renderedHeight = videoHeight * scale;
+	const offsetX = Math.max(0, (renderedWidth - containerWidth) / 2);
+	const offsetY = Math.max(0, (renderedHeight - containerHeight) / 2);
+
+	const x = Math.min(1, Math.max(0, offsetX / renderedWidth));
+	const y = Math.min(1, Math.max(0, offsetY / renderedHeight));
+	const width = Math.min(1 - x, Math.max(0.1, containerWidth / renderedWidth));
+	const height = Math.min(1 - y, Math.max(0.1, containerHeight / renderedHeight));
+	return { x, y, width, height };
 }
 
 /**
@@ -589,7 +620,12 @@ export async function processReceiptSnapshot(
 	let croppedCanvas: HTMLCanvasElement | null = null;
 	if (detectedQuad && isConvexQuad(detectedQuad)) {
 		try {
-			croppedCanvas = dewarpQuadCanvas(video, detectedQuad, true, MAX_SCANNER_DIMENSION);
+			croppedCanvas = dewarpQuadCanvas(
+				video,
+				padQuad(detectedQuad, 0.02),
+				true,
+				MAX_SCANNER_DIMENSION
+			);
 		} catch (err) {
 			console.warn('Homography dewarp failed, falling back to reticle/frame crop:', err);
 		}
@@ -678,6 +714,52 @@ export async function processUploadedImageFile(
 			canvas.width = 0;
 			canvas.height = 0;
 			if (enhancedCanvas && enhancedCanvas !== canvas) {
+				enhancedCanvas.width = 0;
+				enhancedCanvas.height = 0;
+			}
+		}
+	} finally {
+		URL.revokeObjectURL(objectUrl);
+	}
+}
+
+/**
+ * Re-crops and re-enhances a raw captured/uploaded Blob using a manually adjusted 4-corner Quad.
+ */
+export async function reprocessImageBlobWithQuad(
+	sourceBlob: Blob,
+	quad: Quad,
+	maxDim = MAX_SCANNER_DIMENSION
+): Promise<{ originalFile: File; ocrFile: File; previewUrl: string }> {
+	if (!isConvexQuad(quad)) {
+		throw new Error('Selected corners must form a valid convex quadrilateral.');
+	}
+
+	const objectUrl = URL.createObjectURL(sourceBlob);
+	try {
+		const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const el = new Image();
+			el.onload = () => resolve(el);
+			el.onerror = () => reject(new Error('Failed to decode source receipt image'));
+			el.src = objectUrl;
+		});
+
+		const dewarpedCanvas = dewarpQuadCanvas(img, padQuad(quad, 0.01), true, maxDim);
+		let enhancedCanvas: HTMLCanvasElement | null = null;
+		const timestamp = Date.now();
+
+		try {
+			enhancedCanvas = applyOcrFiltersToCanvas(dewarpedCanvas);
+			return await exportDualStreamBlobs(
+				dewarpedCanvas,
+				enhancedCanvas,
+				`receipt_${timestamp}.webp`,
+				`receipt_ocr_${timestamp}.jpg`
+			);
+		} finally {
+			dewarpedCanvas.width = 0;
+			dewarpedCanvas.height = 0;
+			if (enhancedCanvas && enhancedCanvas !== dewarpedCanvas) {
 				enhancedCanvas.width = 0;
 				enhancedCanvas.height = 0;
 			}

@@ -2,10 +2,15 @@
 	import { onDestroy } from 'svelte';
 	import { Camera, Loader2, Upload } from '@lucide/svelte';
 	import CameraViewfinder from '$lib/components/camera/CameraViewfinder.svelte';
+	import CornerAdjustModal from '$lib/components/camera/CornerAdjustModal.svelte';
 	import PreSaveBottomSheet from '$lib/components/camera/PreSaveBottomSheet.svelte';
 	import type { ExtractedReceiptData } from '$lib/domain/extraction';
 	import { formatSastIsoDate } from '$lib/domain/billing';
-	import { processUploadedImageFile } from '$lib/domain/image-filters';
+	import {
+		processUploadedImageFile,
+		reprocessImageBlobWithQuad,
+		type Quad
+	} from '$lib/domain/image-filters';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -32,8 +37,12 @@
 	let previewUrl = $state('');
 	let capturedFile: File | null = $state(null);
 	let capturedOcrFile: File | null = $state(null);
+	let rawCapture = $state<{ sourceBlob: Blob; imageUrl: string; quad: Quad } | null>(null);
+	let showCornerAdjust = $state(false);
+	let isReprocessingCrop = $state(false);
 	let saveError = $state('');
 	let statusMessage = $state('');
+	let isDestroyed = false;
 
 	let isDragging = $state(false);
 	let uploadFileInputEl: HTMLInputElement | null = $state(null);
@@ -58,16 +67,40 @@
 		}
 	}
 
+	function clearRawCapture() {
+		if (rawCapture?.imageUrl) {
+			revokePreviewUrl(rawCapture.imageUrl);
+		}
+		rawCapture = null;
+		showCornerAdjust = false;
+	}
+
 	onDestroy(() => {
+		isDestroyed = true;
 		revokePreviewUrl(previewUrl);
+		clearRawCapture();
 	});
 
 	let activeCaptureId = $state(0);
 
-	async function handleImageCapture(file: File, url: string, ocrFile?: File) {
+	async function handleImageCapture(
+		file: File,
+		url: string,
+		ocrFile?: File,
+		raw?: { sourceBlob: Blob; initialQuad: Quad }
+	) {
 		if (isProcessing || showReview) {
 			revokePreviewUrl(url);
 			return;
+		}
+
+		if (raw) {
+			clearRawCapture();
+			rawCapture = {
+				sourceBlob: raw.sourceBlob,
+				imageUrl: URL.createObjectURL(raw.sourceBlob),
+				quad: raw.initialQuad
+			};
 		}
 
 		revokePreviewUrl(previewUrl);
@@ -157,8 +190,20 @@
 				ocrFile,
 				previewUrl: optimizedUrl
 			} = await processUploadedImageFile(file);
+			if (isDestroyed) {
+				revokePreviewUrl(optimizedUrl);
+				return;
+			}
 			isOptimizing = false;
-			await handleImageCapture(originalFile, optimizedUrl, ocrFile);
+			await handleImageCapture(originalFile, optimizedUrl, ocrFile, {
+				sourceBlob: file,
+				initialQuad: [
+					{ x: 0.05, y: 0.05 },
+					{ x: 0.95, y: 0.05 },
+					{ x: 0.95, y: 0.95 },
+					{ x: 0.05, y: 0.95 }
+				]
+			});
 		} catch (err) {
 			isOptimizing = false;
 			console.warn('Uploaded image optimization failed:', err);
@@ -196,6 +241,7 @@
 
 	function handleManualEntry() {
 		revokePreviewUrl(previewUrl);
+		clearRawCapture();
 		capturedFile = null;
 		capturedOcrFile = null;
 		previewUrl = '';
@@ -274,9 +320,37 @@
 		showReview = false;
 		hasAiExtraction = false;
 		revokePreviewUrl(previewUrl);
+		clearRawCapture();
 		capturedFile = null;
 		capturedOcrFile = null;
 		previewUrl = '';
+	}
+
+	async function handleApplyAdjustedCorners(adjustedQuad: Quad) {
+		if (!rawCapture || isReprocessingCrop) return;
+		isReprocessingCrop = true;
+		saveError = '';
+		try {
+			const {
+				originalFile,
+				ocrFile,
+				previewUrl: newPreviewUrl
+			} = await reprocessImageBlobWithQuad(rawCapture.sourceBlob, adjustedQuad);
+			if (isDestroyed) {
+				revokePreviewUrl(newPreviewUrl);
+				return;
+			}
+			rawCapture = { ...rawCapture, quad: adjustedQuad };
+			showCornerAdjust = false;
+			showReview = false;
+			await handleImageCapture(originalFile, newPreviewUrl, ocrFile);
+		} catch (err) {
+			saveError =
+				err instanceof Error ? err.message : 'Unable to crop receipt with selected corners.';
+			showCornerAdjust = false;
+		} finally {
+			isReprocessingCrop = false;
+		}
 	}
 </script>
 
@@ -351,7 +425,7 @@
 		<CameraViewfinder
 			oncapture={handleImageCapture}
 			{isProcessing}
-			paused={showReview || isProcessing}
+			paused={showReview || showCornerAdjust || isProcessing || isOptimizing || isReprocessingCrop}
 		/>
 	{:else}
 		<div
@@ -423,8 +497,21 @@
 			isPersonal={data.activeCompany.isPersonal}
 			businessCompanies={data.companies.filter((c) => !c.isPersonal)}
 			{isSaving}
+			paused={showCornerAdjust}
+			canAdjustCorners={Boolean(rawCapture)}
+			onadjustcorners={() => (showCornerAdjust = true)}
 			onsave={handleSaveExpense}
 			oncancel={handleCancelReview}
+		/>
+	{/if}
+
+	{#if showCornerAdjust && rawCapture}
+		<CornerAdjustModal
+			imageUrl={rawCapture.imageUrl}
+			initialQuad={rawCapture.quad}
+			isApplying={isReprocessingCrop}
+			onapply={handleApplyAdjustedCorners}
+			oncancel={() => (showCornerAdjust = false)}
 		/>
 	{/if}
 </div>
