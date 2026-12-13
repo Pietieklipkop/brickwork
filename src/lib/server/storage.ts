@@ -158,26 +158,43 @@ export async function uploadReceiptStreamToR2({
 	}
 
 	const key = buildReceiptR2Key(companyId, expenseId, verifiedMime, variant, now);
-	const [r2Branch, digestBranch] = file.stream().tee();
-
 	const fixedStream = new FixedLengthStream(file.size);
-	const pipeToFixed = r2Branch.pipeTo(fixedStream.writable);
-
 	const DigestStreamCtor = (crypto as unknown as { DigestStream: typeof DigestStream })
 		.DigestStream;
 	const digestStream = new DigestStreamCtor('SHA-256');
-	const pipeToDigest = digestBranch.pipeTo(digestStream);
 
-	const [, , digestBuffer] = await Promise.all([
-		r2Bucket.put(key, fixedStream.readable, {
-			httpMetadata: {
-				contentType: verifiedMime,
-				cacheControl: 'private, max-age=31536000, immutable'
-			}
-		}),
-		pipeToFixed,
-		pipeToDigest.then(() => digestStream.digest)
-	]);
+	const putPromise = r2Bucket.put(key, fixedStream.readable, {
+		httpMetadata: {
+			contentType: verifiedMime,
+			cacheControl: 'private, max-age=31536000, immutable'
+		}
+	});
+
+	const reader = file.stream().getReader();
+	const fixedWriter = fixedStream.writable.getWriter();
+	const digestWriter = digestStream.getWriter();
+
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			await Promise.all([fixedWriter.write(value), digestWriter.write(value)]);
+		}
+		await Promise.all([fixedWriter.close(), digestWriter.close()]);
+	} catch (err) {
+		await Promise.allSettled([
+			reader.cancel(err),
+			fixedWriter.abort(err),
+			digestWriter.abort(err),
+			putPromise,
+			digestStream.digest
+		]);
+		throw err;
+	} finally {
+		reader.releaseLock();
+	}
+
+	const [, digestBuffer] = await Promise.all([putPromise, digestStream.digest]);
 
 	return {
 		key,

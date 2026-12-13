@@ -430,3 +430,15 @@ This log is the permanent record of all production releases for the Brickwork pl
   - **Capture Concurrency Token & Background Suppression:** Added `paused={showReview || isProcessing}` prop to `CameraViewfinder` and an `activeCaptureId` concurrency token in `/capture`, guaranteeing that background camera loops or duplicate auto-snaps cannot trigger while the pre-save review sheet is open, eliminating race conditions where subsequent frames overwrote the saved receipt image.
   - **Interactive Receipt Lightbox Zoom:** Added a tap-to-enlarge zoom feature in `PreSaveBottomSheet` on the receipt thumbnail, allowing users to tap and visually inspect the full dewarped receipt image before persisting.
   - **Quality Gates:** 100% passing Vitest unit & component tests (103/103 tests across 12 test suites), 100% passing Playwright E2E tests (17/17 tests), and `svelte-check` (0 errors, 0 warnings). Production Cloudflare Workers build verified.
+
+---
+
+#### Version 2.0.0-rc1 — 2026-12-12 (Stage 3 Hardening & Stabilization: Slices 1–8)
+
+- **Deployment Status:** Deployed to Cloudflare Workers from `main` (Commit: `af842b8`, Version ID: `e0f4bfee-b4bd-46e3-893e-4f837e7965b2`, URL: `https://brickwork.dialogdev.net`)
+- **Merged PRs:** `#2`–`#13`
+- **Scope & Highlights:**
+  - **Edge, Schema & R2 Streaming (Slice 1):** Updated `wrangler.jsonc` (`nodejs_compat`, `observability`, `RATE_LIMITER_AUTH`, `RATE_LIMITER_OCR`, `EMAIL`), applied `0005_*.sql` (`two_factor`, SARS SHA-256 digests, reimbursement status, `audit_log`, FK indexes), and hardened R2 streaming (`FixedLengthStream` + `DigestStream('SHA-256')`, chunked entity purge).
+  - **Auth, Mandatory TOTP 2FA & Turnstile (Slice 2):** Enforced mandatory TOTP 2FA (`twoFactor`), Turnstile siteverify (`PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`), rate limiting, fail-closed `hooks.server.ts`, and security headers.
+  - **Domain & CV Pipelines (Slices 3–4):** Hardened integer ZAR cents, SAST billing cycles, extraction parser, OCR accuracy metrics, shared Valibot `schemas.ts`, and bounded homography/filter CV pipeline.
+  - **App Shell, Capture, Ledger & Settings (Slices 5–8):** Hardened `HttpOnly` `brickwork_active_company` cookie, PWA service worker, WCAG 2.1 AA design tokens, `POST /api/extract` + atomic D1+R2 `/capture`, `/dashboard`, paginated `/expenses` (Owner+Creator RBAC & reimbursement state machine), `/api/receipts/[...key]`, and decomposed `/settings` into 6 modular section components with `409` category delete guard and paginated OCR audit.
