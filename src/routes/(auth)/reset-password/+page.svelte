@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { AlertCircle } from '@lucide/svelte';
 	import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
@@ -30,7 +31,7 @@
 			<div>{data.error}</div>
 			<div class="mt-4">
 				<a
-					href="/forgot-password"
+					href={resolve('/forgot-password')}
 					class="btn min-h-[48px] bg-[#0B2240] text-white hover:bg-[#132f54]"
 				>
 					Request a new link
@@ -116,7 +117,7 @@
 
 	<div class="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
 		<a
-			href="/login"
+			href={resolve('/login')}
 			class="inline-flex min-h-[48px] items-center font-bold text-emerald-700 hover:underline dark:text-emerald-400"
 		>
 			Back to sign in

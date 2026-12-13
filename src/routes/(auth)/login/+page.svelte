@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { AlertCircle, CheckCircle2 } from '@lucide/svelte';
 	import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
@@ -84,7 +85,7 @@
 					Password
 				</label>
 				<a
-					href="/forgot-password"
+					href={resolve('/forgot-password')}
 					class="inline-flex min-h-[48px] items-center text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
 				>
 					Forgot password?
@@ -111,9 +112,9 @@
 	</form>
 
 	<div class="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-		Don't have an account?{' '}
+		Don't have an account?
 		<a
-			href="/register"
+			href={resolve('/register')}
 			class="inline-flex min-h-[48px] items-center font-bold text-emerald-700 hover:underline dark:text-emerald-400"
 		>
 			Create an account

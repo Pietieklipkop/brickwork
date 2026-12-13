@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { ChevronLeft, ChevronRight, ScanSearch } from '@lucide/svelte';
 	import { centsToZar } from '$lib/domain/currency';
 	import type { SettingsOcrLog, SettingsOcrPagination, SettingsOcrStats } from './types';
@@ -14,7 +16,7 @@
 	let { ocrStats, ocrLogs, ocrPagination }: Props = $props();
 
 	function navigateOcr(nextStatus: string, nextPage: number) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new SvelteURLSearchParams(page.url.searchParams);
 		if (nextStatus && nextStatus !== 'all') {
 			params.set('ocrStatus', nextStatus);
 		} else {
@@ -26,7 +28,9 @@
 			params.delete('ocrPage');
 		}
 		const qs = params.toString();
-		goto(qs ? `/settings?${qs}` : '/settings', { noScroll: true });
+		const settingsUrl = resolve('/settings');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- base path resolved via resolve('/settings')
+		goto(qs ? `${settingsUrl}?${qs}` : settingsUrl, { noScroll: true });
 	}
 </script>
 

@@ -98,6 +98,7 @@ export async function submitSettingsAction(
 		});
 		const result = deserialize(await res.text());
 		if (result.type === 'redirect') {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- server action redirect target is already resolved
 			await goto(result.location);
 			return { ok: true };
 		}

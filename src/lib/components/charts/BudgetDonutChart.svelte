@@ -22,7 +22,7 @@
 		targetCents = 0,
 		remainingCents = 0,
 		percentage = 0,
-		status: _status = 'normal',
+		status = 'normal',
 		categoryBreakdown = []
 	}: Props = $props();
 
@@ -34,7 +34,7 @@
 	const circumference = 2 * Math.PI * radius; // ~364.42px
 
 	// Derived values for Budget Utilization Donut
-	const isOverBudget = $derived(remainingCents < 0 || percentage > 100);
+	const isOverBudget = $derived(status === 'exceeded' || remainingCents < 0 || percentage > 100);
 	const clampedPercentage = $derived(Math.min(Math.max(percentage, 0), 100));
 
 	const spendArcLength = $derived(targetCents > 0 ? (clampedPercentage / 100) * circumference : 0);
@@ -45,7 +45,7 @@
 	// Slice color for spend
 	const spendColor = $derived.by(() => {
 		if (isOverBudget) return 'var(--color-error)';
-		if (percentage >= 80) return 'var(--color-warning)';
+		if (status === 'warning' || percentage >= 80) return 'var(--color-warning)';
 		return 'var(--color-navy-900)';
 	});
 

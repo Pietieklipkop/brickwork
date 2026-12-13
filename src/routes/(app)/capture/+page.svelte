@@ -7,6 +7,7 @@
 	import { formatSastIsoDate } from '$lib/domain/billing';
 	import { processUploadedImageFile } from '$lib/domain/image-filters';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { deserialize } from '$app/forms';
 
@@ -250,9 +251,10 @@
 
 			const result = deserialize(await res.text());
 			if (result.type === 'redirect') {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- server action redirect target is already resolved
 				goto(result.location);
 			} else if (result.type === 'success') {
-				goto('/dashboard');
+				goto(resolve('/dashboard'));
 			} else if (result.type === 'failure') {
 				const errMsg = (result.data as { error?: string } | undefined)?.error;
 				saveError = errMsg || 'Failed to save expense. Please check your details and try again.';

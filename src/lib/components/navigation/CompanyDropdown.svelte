@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { ChevronDown } from '@lucide/svelte';
 
 	interface CompanyOption {
@@ -119,7 +120,7 @@
 			</div>
 			<div class="p-1.5">
 				<a
-					href="/settings"
+					href={resolve('/settings')}
 					class="flex min-h-12 items-center rounded-lg px-3 py-2 text-xs font-medium text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:text-emerald-400"
 					onclick={() => (isOpen = false)}
 				>

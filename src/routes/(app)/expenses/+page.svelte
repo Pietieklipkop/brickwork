@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { deserialize } from '$app/forms';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { Plus, Receipt } from '@lucide/svelte';
 	import { centsToZar } from '$lib/domain/currency';
 	import ExpenseFilterBar from '$lib/components/expenses/ExpenseFilterBar.svelte';
@@ -55,7 +57,7 @@
 	let ownerCompanyIds = $derived(new Set(data.companies.filter((c) => c.isOwner).map((c) => c.id)));
 
 	function buildFilterQuery(targetPage = 1): string {
-		const params = new URLSearchParams();
+		const params = new SvelteURLSearchParams();
 		if (selectedCompany) params.set('company', selectedCompany);
 		if (dateFilterMode) params.set('dateFilter', dateFilterMode);
 		if (dateFilterMode === 'custom') {
@@ -72,15 +74,21 @@
 	}
 
 	function applyFilters() {
-		goto(`/expenses?${buildFilterQuery(1)}`);
+		const expensesUrl = resolve('/expenses');
+		const qs = buildFilterQuery(1);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- base path resolved via resolve('/expenses')
+		goto(qs ? `${expensesUrl}?${qs}` : expensesUrl);
 	}
 
 	function resetFilters() {
-		goto('/expenses');
+		goto(resolve('/expenses'));
 	}
 
 	function handlePageChange(nextPage: number) {
-		goto(`/expenses?${buildFilterQuery(nextPage)}`);
+		const expensesUrl = resolve('/expenses');
+		const qs = buildFilterQuery(nextPage);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- base path resolved via resolve('/expenses')
+		goto(qs ? `${expensesUrl}?${qs}` : expensesUrl);
 	}
 
 	async function openDeleteModal(id: string) {
@@ -186,6 +194,7 @@
 			});
 			const result = deserialize(await res.text());
 			if (result.type === 'redirect') {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- server action redirect target is already resolved
 				goto(result.location);
 			} else if (result.type === 'success') {
 				editingExpense = null;
@@ -220,6 +229,7 @@
 			});
 			const result = deserialize(await res.text());
 			if (result.type === 'redirect') {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- server action redirect target is already resolved
 				goto(result.location);
 			} else if (result.type === 'success') {
 				closeDeleteModal();
@@ -263,6 +273,7 @@
 			});
 			const result = deserialize(await res.text());
 			if (result.type === 'redirect') {
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- server action redirect target is already resolved
 				goto(result.location);
 			} else if (result.type === 'success') {
 				if (rejectingExpenseId) closeRejectModal();
@@ -312,7 +323,7 @@
 		</div>
 
 		<a
-			href="/capture"
+			href={resolve('/capture')}
 			class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow transition-transform hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 active:scale-95"
 		>
 			<Plus class="h-4 w-4 text-emerald-400" aria-hidden="true" />

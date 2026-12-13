@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { BrickWall, LogOut } from '@lucide/svelte';
 	import CompanyDropdown from './CompanyDropdown.svelte';
 
@@ -25,7 +26,7 @@
 		<!-- Left: Brand / Logo -->
 		<div class="flex items-center space-x-3">
 			<a
-				href="/dashboard"
+				href={resolve('/dashboard')}
 				class="flex min-h-12 min-w-12 items-center justify-center gap-2 rounded-md px-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 			>
 				<div

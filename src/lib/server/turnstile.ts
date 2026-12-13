@@ -75,7 +75,7 @@ export async function verifyTurnstileToken({
 		return { success: true };
 	}
 
-	let expectedHostname = '';
+	let expectedHostname: string;
 	try {
 		expectedHostname = new URL(requestOrigin).hostname;
 	} catch {

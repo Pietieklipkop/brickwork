@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { Camera, Filter, Image as ImageIcon, Receipt, Upload, X } from '@lucide/svelte';
 	import { centsToZar } from '$lib/domain/currency';
 	import { formatExpenseDateShort } from '$lib/components/expenses/types';
@@ -70,12 +71,14 @@
 			return;
 		}
 		isFilterModalOpen = false;
-		goto(`/dashboard?from=${filterFrom}&to=${filterTo}`);
+		const dashboardUrl = resolve('/dashboard');
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- base path resolved via resolve('/dashboard')
+		goto(`${dashboardUrl}?from=${filterFrom}&to=${filterTo}`);
 	}
 
 	function handleResetFilter() {
 		isFilterModalOpen = false;
-		goto('/dashboard');
+		goto(resolve('/dashboard'));
 	}
 </script>
 
@@ -148,17 +151,19 @@
 
 			<!-- Action Buttons: Upload Receipt & Capture Receipt (AC-19) -->
 			<div class="flex shrink-0 items-center gap-2">
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- base path resolved via resolve('/capture') -->
 				<a
-					href="/capture?mode=upload"
+					href={`${resolve('/capture')}?mode=upload`}
 					class="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 shadow-xs transition-transform hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-95 sm:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
 					title="Upload a receipt or invoice from files or email"
 				>
 					<Upload class="h-4 w-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
 					<span>Upload Receipt</span>
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 
 				<a
-					href="/capture"
+					href={resolve('/capture')}
 					class="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 py-2.5 text-xs font-bold text-white shadow transition-transform hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 active:scale-95 sm:text-sm"
 				>
 					<Camera class="h-4 w-4 text-emerald-400" aria-hidden="true" />
@@ -306,7 +311,7 @@
 				Category Budgets
 			</h2>
 			<a
-				href="/settings"
+				href={resolve('/settings')}
 				class="inline-flex min-h-12 items-center px-2 text-xs font-semibold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
 			>
 				Manage Categories &rarr;
@@ -321,7 +326,7 @@
 					No categories found for this company.
 				</p>
 				<a
-					href="/settings"
+					href={resolve('/settings')}
 					class="mt-3 inline-flex min-h-12 items-center rounded-xl bg-navy-900 px-4 py-2 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					Configure Categories in Settings
@@ -348,7 +353,7 @@
 				Recent Transactions
 			</h2>
 			<a
-				href="/expenses"
+				href={resolve('/expenses')}
 				class="inline-flex min-h-12 items-center px-2 text-xs font-semibold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:text-emerald-400"
 			>
 				View All Expenses &rarr;
@@ -370,7 +375,7 @@
 					Capture a point-of-purchase receipt to get started.
 				</p>
 				<a
-					href="/capture"
+					href={resolve('/capture')}
 					class="mt-4 inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-navy-900 px-4 py-2 text-xs font-bold text-white hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				>
 					<span>Capture Receipt</span>
@@ -389,6 +394,7 @@
 								class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
 							>
 								{#if exp.receiptImageKey || exp.ocrImageKey}
+									<!-- eslint-disable svelte/no-navigation-without-resolve -- dynamic private R2 API route -->
 									<a
 										href={`/api/receipts/${exp.receiptImageKey || exp.ocrImageKey}`}
 										target="_blank"
@@ -399,6 +405,7 @@
 									>
 										<ImageIcon class="h-5 w-5" aria-hidden="true" />
 									</a>
+									<!-- eslint-enable svelte/no-navigation-without-resolve -->
 								{:else}
 									<Receipt class="h-5 w-5 text-slate-500 dark:text-slate-400" aria-hidden="true" />
 								{/if}

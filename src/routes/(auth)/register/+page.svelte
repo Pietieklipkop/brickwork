@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { AlertCircle } from '@lucide/svelte';
 	import TurnstileWidget from '$lib/components/TurnstileWidget.svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
@@ -150,9 +151,9 @@
 	</form>
 
 	<div class="mt-6 text-center text-sm text-slate-600 dark:text-slate-400">
-		Already have an account?{' '}
+		Already have an account?
 		<a
-			href="/login"
+			href={resolve('/login')}
 			class="inline-flex min-h-[48px] items-center font-bold text-emerald-700 hover:underline dark:text-emerald-400"
 		>
 			Sign in

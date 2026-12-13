@@ -442,3 +442,13 @@ This log is the permanent record of all production releases for the Brickwork pl
   - **Auth, Mandatory TOTP 2FA & Turnstile (Slice 2):** Enforced mandatory TOTP 2FA (`twoFactor`), Turnstile siteverify (`PUBLIC_TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET_KEY`), rate limiting, fail-closed `hooks.server.ts`, and security headers.
   - **Domain & CV Pipelines (Slices 3–4):** Hardened integer ZAR cents, SAST billing cycles, extraction parser, OCR accuracy metrics, shared Valibot `schemas.ts`, and bounded homography/filter CV pipeline.
   - **App Shell, Capture, Ledger & Settings (Slices 5–8):** Hardened `HttpOnly` `brickwork_active_company` cookie, PWA service worker, WCAG 2.1 AA design tokens, `POST /api/extract` + atomic D1+R2 `/capture`, `/dashboard`, paginated `/expenses` (Owner+Creator RBAC & reimbursement state machine), `/api/receipts/[...key]`, and decomposed `/settings` into 6 modular section components with `409` category delete guard and paginated OCR audit.
+
+---
+
+#### Version 2.0.0-rc2 — 2026-12-13 (Stage 3 Slice 9: Authenticated E2E & A11y Suite + Production Runtime Fixes)
+
+- **Deployment Status:** Deployed to Cloudflare Workers from `main` (Commit: `2a20757`, Version ID: `54f4ca21-73fa-4a46-8e23-8932e7129b24`, URL: `https://brickwork.dialogdev.net`)
+- **Merged PR:** `#14`
+- **Scope & Highlights:**
+  - **Authenticated E2E & WCAG 2.1 AA Suite (`e2e/`):** Added RFC 6238 TOTP helper (`e2e/helpers/auth.ts`), authenticated auth/2FA/backup-code/forgot-password tests, mocked `/api/extract` + fallback + invalid MIME + ledger/R2/entity-switcher tests, two-context RBAC (`403`/`409`/`401`) + reimbursement state machine tests, and authenticated `axe-core` WCAG 2.1 AA audits across `/2fa/setup`, `/dashboard`, `/expenses`, `/capture`, and `/settings`.
+  - **Production Fixes Uncovered by E2E:** Fixed Svelte 5 `{6}`/`{4}` interpolation in `pattern` attributes (`src/routes/2fa/setup/+page.svelte`, `src/lib/components/settings/PaymentAccountsSection.svelte`) and fixed `workerd` `Inter-TransformStream ReadableStream.pipeTo()` error in `uploadReceiptStreamToR2` (`src/lib/server/storage.ts`).

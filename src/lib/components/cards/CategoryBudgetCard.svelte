@@ -3,7 +3,6 @@
 	import { formatZAR, calculateBudgetPercentage } from '$lib/domain/currency';
 
 	interface Props {
-		id?: string;
 		name: string;
 		spentCents: number;
 		targetCents: number;
@@ -12,7 +11,6 @@
 	}
 
 	let {
-		id: _id,
 		name,
 		spentCents = 0,
 		targetCents = 0,

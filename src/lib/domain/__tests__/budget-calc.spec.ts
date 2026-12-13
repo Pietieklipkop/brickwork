@@ -1,20 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import {
-	formatZAR,
-	formatZARCompact,
-	parseDecimalStringToCents,
-	calculateBudgetPercentage,
-	getBudgetStatus,
-	calculateBudgetStatus,
-	centsToZar
-} from '../currency';
-import {
-	getBillingCycleRange,
-	calculateCycleWindow,
-	isDateInCycle,
-	formatSastIsoDate,
-	formatDisplayDate
-} from '../billing';
+import { formatZAR, formatZARCompact, calculateBudgetStatus, centsToZar } from '../currency';
+import { getBillingCycleRange, isDateInCycle } from '../billing';
 
 describe('Comprehensive Financial & Budget Arithmetic (Integer ZAR Cents)', () => {
 	it('should format cents to South African Rand accurately', () => {
