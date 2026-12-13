@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { Check, Crop, X } from '@lucide/svelte';
+	import { AlertTriangle, Check, Crop, X } from '@lucide/svelte';
 	import CurrencyInputField from '$lib/components/forms/CurrencyInputField.svelte';
 	import PrimaryActionButton from '$lib/components/ui/PrimaryActionButton.svelte';
 	import { formatSastIsoDate } from '$lib/domain/billing';
@@ -25,6 +25,7 @@
 		paymentAccounts: AccountOption[];
 		isSaving?: boolean;
 		paused?: boolean;
+		extractionFallback?: boolean;
 		isPersonal?: boolean;
 		businessCompanies?: Array<{ id: string; name: string }>;
 		canAdjustCorners?: boolean;
@@ -49,6 +50,7 @@
 		paymentAccounts = [],
 		isSaving = false,
 		paused = false,
+		extractionFallback = false,
 		isPersonal = false,
 		businessCompanies = [],
 		canAdjustCorners = false,
@@ -194,22 +196,20 @@
 	<!-- Modal / Bottom Sheet Container -->
 	<div
 		bind:this={dialogRef}
-		class="animate-in slide-in-from-bottom flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white shadow-2xl duration-200 sm:max-w-lg sm:rounded-2xl sm:border dark:border-slate-800 dark:bg-slate-900"
+		class="animate-in slide-in-from-bottom flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-border-subtle bg-bg-surface shadow-2xl duration-200 sm:max-w-lg sm:rounded-2xl sm:border"
 	>
 		<!-- Drag Bar for mobile touch -->
 		<div class="flex w-full items-center justify-center pt-3 pb-1 sm:hidden" aria-hidden="true">
-			<div class="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700"></div>
+			<div class="h-1.5 w-12 rounded-full bg-border-subtle"></div>
 		</div>
 
 		<!-- Header -->
-		<div
-			class="flex items-center justify-between gap-2 border-b border-slate-100 px-6 py-4 dark:border-slate-800"
-		>
+		<div class="flex items-center justify-between gap-2 border-b border-border-subtle px-6 py-4">
 			<div>
-				<h2 id="review-sheet-title" class="text-lg font-bold text-slate-900 dark:text-slate-100">
+				<h2 id="review-sheet-title" class="text-lg font-bold text-text-primary">
 					Review Extracted Expense
 				</h2>
-				<p class="text-xs text-slate-600 dark:text-slate-400">
+				<p class="text-xs text-text-secondary">
 					Verify details extracted by AI before persisting (AC-02)
 				</p>
 			</div>
@@ -218,7 +218,7 @@
 				type="button"
 				onclick={oncancel}
 				disabled={isSaving}
-				class="flex min-h-12 min-w-12 items-center justify-center rounded-lg p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+				class="flex min-h-12 min-w-12 items-center justify-center rounded-lg p-2 text-text-secondary transition-colors hover:bg-bg-base hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 				aria-label="Close review"
 			>
 				<X class="h-5 w-5" aria-hidden="true" />
@@ -227,15 +227,24 @@
 
 		<!-- Scrollable Body Form -->
 		<form onsubmit={handleSubmit} class="flex-1 space-y-4 overflow-y-auto p-6">
-			{#if previewUrl}
+			{#if extractionFallback}
 				<div
-					class="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700/60 dark:bg-slate-800/50"
+					role="status"
+					class="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 p-3 text-xs text-text-primary"
 				>
+					<AlertTriangle class="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+					<span>
+						Automatic receipt extraction was unavailable. Please enter or verify the details below.
+					</span>
+				</div>
+			{/if}
+			{#if previewUrl}
+				<div class="flex items-center gap-4 rounded-xl border border-border-subtle bg-bg-base p-3">
 					<button
 						bind:this={thumbnailBtnRef}
 						type="button"
 						onclick={openLightbox}
-						class="group relative min-h-12 min-w-12 shrink-0 overflow-hidden rounded-lg border border-slate-300 shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-slate-600"
+						class="group relative min-h-12 min-w-12 shrink-0 overflow-hidden rounded-lg border border-border-subtle shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 						title="Tap to preview full receipt"
 						aria-label="Enlarge captured receipt preview"
 					>
@@ -253,17 +262,17 @@
 					<div class="space-y-1 text-xs">
 						<div class="flex flex-wrap items-center gap-2">
 							<span
-								class="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+								class="inline-flex items-center rounded-full border border-success/30 bg-success/15 px-2 py-0.5 font-semibold text-text-primary"
 							>
 								{confidencePercent > 0 ? `AI Confidence: ${confidencePercent}%` : 'Manual Fallback'}
 							</span>
 							<span
-								class="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 font-semibold text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+								class="inline-flex items-center gap-1 rounded-full border border-info/30 bg-info/15 px-2 py-0.5 font-semibold text-text-primary"
 							>
 								Perspective Dewarped
 							</span>
 						</div>
-						<p class="text-slate-600 dark:text-slate-400">
+						<p class="text-text-secondary">
 							Tap thumbnail to inspect full receipt. Stored in R2 bucket.
 						</p>
 						{#if canAdjustCorners && onadjustcorners}
@@ -271,12 +280,9 @@
 								type="button"
 								onclick={onadjustcorners}
 								disabled={isSaving}
-								class="mt-1 inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-xs transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
+								class="mt-1 inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border-subtle bg-bg-surface px-3 text-xs font-semibold text-text-primary shadow-xs transition-colors hover:bg-bg-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							>
-								<Crop
-									class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-									aria-hidden="true"
-								/>
+								<Crop class="h-3.5 w-3.5 text-success" aria-hidden="true" />
 								<span>Adjust Corners</span>
 							</button>
 						{/if}
@@ -286,11 +292,8 @@
 
 			<!-- Vendor Name Field -->
 			<div>
-				<label
-					for="review-vendor"
-					class="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-				>
-					Vendor / Merchant <span class="text-rose-500">*</span>
+				<label for="review-vendor" class="mb-1 block text-sm font-semibold text-text-primary">
+					Vendor / Merchant <span class="text-error">*</span>
 				</label>
 				<input
 					bind:this={vendorInputRef}
@@ -300,12 +303,12 @@
 					bind:value={vendorName}
 					aria-invalid={hasVendorError}
 					placeholder="e.g. Woolworths, Shell, Checkers"
-					class="input-bordered input h-12 w-full border-slate-300 bg-white text-base font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 {hasVendorError
-						? 'border-rose-500 focus:border-rose-500'
+					class="input-bordered input h-12 w-full border-border-subtle bg-bg-surface text-base font-semibold text-text-primary {hasVendorError
+						? 'border-error focus:border-error'
 						: ''}"
 				/>
 				{#if hasVendorError}
-					<p role="alert" class="mt-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
+					<p role="alert" class="mt-1 text-xs font-semibold text-error">
 						Please provide the vendor name.
 					</p>
 				{/if}
@@ -325,17 +328,14 @@
 
 			<!-- Spend Category Dropdown -->
 			<div>
-				<label
-					for="review-category"
-					class="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-				>
-					Spend Category <span class="text-rose-500">*</span>
+				<label for="review-category" class="mb-1 block text-sm font-semibold text-text-primary">
+					Spend Category <span class="text-error">*</span>
 				</label>
 				<select
 					id="review-category"
 					bind:value={categoryId}
 					required
-					class="select-bordered select h-12 w-full border-slate-300 bg-white text-base font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+					class="select-bordered select h-12 w-full border-border-subtle bg-bg-surface text-base font-medium text-text-primary"
 				>
 					{#each categories as cat (cat.id)}
 						<option value={cat.id}>
@@ -348,38 +348,29 @@
 			<!-- Transaction Date & Payment Account 2-Column Grid -->
 			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 				<div>
-					<label
-						for="review-date"
-						class="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-					>
-						Date (SAST) <span class="text-rose-500">*</span>
+					<label for="review-date" class="mb-1 block text-sm font-semibold text-text-primary">
+						Date (SAST) <span class="text-error">*</span>
 					</label>
 					<input
 						id="review-date"
 						type="date"
 						required
 						bind:value={transactionDate}
-						class="input-bordered input h-12 w-full border-slate-300 bg-white font-mono text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+						class="input-bordered input h-12 w-full border-border-subtle bg-bg-surface font-mono text-base text-text-primary"
 					/>
 				</div>
 
 				{#if paymentAccounts.length > 0}
 					<div>
 						<div class="mb-1 flex items-center justify-between gap-2">
-							<label
-								for="review-account"
-								class="block text-sm font-semibold text-slate-700 dark:text-slate-300"
-							>
+							<label for="review-account" class="block text-sm font-semibold text-text-primary">
 								Paid With
 							</label>
 							{#if extractedData.suggestedAccountId && accountId === extractedData.suggestedAccountId}
 								<span
-									class="flex items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+									class="flex items-center gap-1 rounded-full border border-success/30 bg-success/15 px-2 py-0.5 text-xs font-semibold text-text-primary"
 								>
-									<Check
-										class="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-										aria-hidden="true"
-									/>
+									<Check class="h-3.5 w-3.5 text-success" aria-hidden="true" />
 									<span>Auto-matched</span>
 								</span>
 							{/if}
@@ -387,7 +378,7 @@
 						<select
 							id="review-account"
 							bind:value={accountId}
-							class="select-bordered select h-12 w-full border-slate-300 bg-white text-base text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+							class="select-bordered select h-12 w-full border-border-subtle bg-bg-surface text-base text-text-primary"
 						>
 							{#each paymentAccounts as acc (acc.id)}
 								<option value={acc.id}>
@@ -402,10 +393,7 @@
 
 			<!-- Optional Notes -->
 			<div>
-				<label
-					for="review-notes"
-					class="mb-1 block text-sm font-semibold text-slate-700 dark:text-slate-300"
-				>
+				<label for="review-notes" class="mb-1 block text-sm font-semibold text-text-primary">
 					Notes / Business Purpose
 				</label>
 				<input
@@ -413,21 +401,17 @@
 					type="text"
 					bind:value={notes}
 					placeholder="e.g. Client lunch with supplier"
-					class="input-bordered input h-12 w-full border-slate-300 bg-white text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+					class="input-bordered input h-12 w-full border-border-subtle bg-bg-surface text-sm text-text-primary"
 				/>
 			</div>
 
 			<!-- Reimbursable Section (AC-16) -->
 			{#if isPersonal && businessCompanies.length > 0}
-				<div
-					class="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/50 dark:bg-amber-950/30"
-				>
+				<div class="space-y-3 rounded-xl border border-warning/40 bg-warning/10 p-4">
 					<div class="flex items-center justify-between gap-3">
 						<div>
-							<span class="text-sm font-bold text-slate-900 dark:text-white"
-								>Reimbursable Expense</span
-							>
-							<p class="text-xs text-slate-600 dark:text-slate-400">
+							<span class="text-sm font-bold text-text-primary">Reimbursable Expense</span>
+							<p class="text-xs text-text-secondary">
 								Claim back this personal out-of-pocket expense from a business entity.
 							</p>
 						</div>
@@ -449,15 +433,15 @@
 						<div>
 							<label
 								for="review-reimbursable-company"
-								class="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300"
+								class="mb-1 block text-xs font-bold text-text-primary"
 							>
-								Reimburse from Company <span class="text-rose-500">*</span>
+								Reimburse from Company <span class="text-error">*</span>
 							</label>
 							<select
 								id="review-reimbursable-company"
 								bind:value={reimbursableCompanyId}
 								required={isReimbursable}
-								class="select-bordered select h-12 w-full bg-white text-sm text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+								class="select-bordered select h-12 w-full border-border-subtle bg-bg-surface text-sm text-text-primary"
 							>
 								{#each businessCompanies as bComp (bComp.id)}
 									<option value={bComp.id}>{bComp.name}</option>
@@ -483,7 +467,7 @@
 					type="button"
 					onclick={oncancel}
 					disabled={isSaving}
-					class="min-h-12 w-full rounded-lg px-6 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto dark:text-slate-300 dark:hover:bg-slate-800"
+					class="min-h-12 w-full rounded-lg px-6 text-sm font-semibold text-text-secondary transition-colors hover:bg-bg-base hover:text-text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
 				>
 					Cancel / Retake
 				</button>
@@ -505,7 +489,7 @@
 					bind:this={lightboxCloseRef}
 					type="button"
 					onclick={closeLightbox}
-					class="mb-2 flex min-h-12 min-w-12 items-center justify-center self-end rounded-full bg-slate-800 p-2 text-white shadow-lg hover:bg-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+					class="mb-2 flex min-h-12 min-w-12 items-center justify-center self-end rounded-full bg-navy-900 p-2 text-white shadow-lg hover:bg-navy-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 					aria-label="Close enlarged receipt preview"
 				>
 					<X class="h-6 w-6" aria-hidden="true" />
@@ -513,9 +497,9 @@
 				<img
 					src={previewUrl}
 					alt="Full captured receipt"
-					class="max-h-[78vh] max-w-full rounded-xl border border-slate-700 object-contain shadow-2xl"
+					class="max-h-[78vh] max-w-full rounded-xl border border-border-subtle object-contain shadow-2xl"
 				/>
-				<span class="mt-2 text-xs font-medium text-slate-300">Press Escape or Close to return</span>
+				<span class="mt-2 text-xs font-medium text-white/80">Press Escape or Close to return</span>
 			</div>
 		</div>
 	{/if}

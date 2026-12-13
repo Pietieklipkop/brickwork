@@ -34,6 +34,7 @@
 	let isSaving = $state(false);
 	let showReview = $state(false);
 	let hasAiExtraction = $state(false);
+	let isAiFallback = $state(false);
 	let previewUrl = $state('');
 	let capturedFile: File | null = $state(null);
 	let capturedOcrFile: File | null = $state(null);
@@ -109,6 +110,7 @@
 		capturedOcrFile = ocrFile || null;
 		previewUrl = url;
 		hasAiExtraction = false;
+		isAiFallback = false;
 		isProcessing = true;
 		saveError = '';
 		statusMessage = 'Extracting receipt details with Cloudflare Workers AI...';
@@ -130,17 +132,30 @@
 			if (res.ok) {
 				const payload = (await res.json()) as {
 					success?: boolean;
+					fallback?: boolean;
 					data?: ExtractedReceiptData;
 				};
 				if (payload.data) {
 					extractedData = payload.data;
 					hasAiExtraction = payload.success === true;
+					isAiFallback = payload.fallback === true || payload.success !== true;
 					statusMessage = hasAiExtraction
 						? 'Receipt details extracted. Ready for review.'
 						: 'AI extraction unavailable. Please enter details manually.';
+				} else {
+					isAiFallback = true;
+					extractedData = {
+						vendorName: '',
+						amountCents: 0,
+						transactionDate: formatSastIsoDate(new Date()),
+						suggestedCategoryId: data.categories[0]?.id || '',
+						confidence: 0
+					};
+					statusMessage = 'AI extraction unavailable. Please enter details manually.';
 				}
 			} else {
 				console.warn('Extraction API returned non-OK status, falling back to manual entry');
+				isAiFallback = true;
 				extractedData = {
 					vendorName: '',
 					amountCents: 0,
@@ -153,6 +168,7 @@
 		} catch (err) {
 			if (captureId !== activeCaptureId) return;
 			console.warn('Error extracting receipt details:', err);
+			isAiFallback = true;
 			extractedData = {
 				vendorName: '',
 				amountCents: 0,
@@ -246,6 +262,7 @@
 		capturedOcrFile = null;
 		previewUrl = '';
 		hasAiExtraction = false;
+		isAiFallback = false;
 		extractedData = {
 			vendorName: '',
 			amountCents: 0,
@@ -319,6 +336,14 @@
 		activeCaptureId++;
 		showReview = false;
 		hasAiExtraction = false;
+		isAiFallback = false;
+		extractedData = {
+			vendorName: '',
+			amountCents: 0,
+			transactionDate: formatSastIsoDate(new Date()),
+			suggestedCategoryId: data.categories[0]?.id || '',
+			confidence: 0
+		};
 		revokePreviewUrl(previewUrl);
 		clearRawCapture();
 		capturedFile = null;
@@ -364,14 +389,14 @@
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<div>
 			<div class="flex items-center gap-2">
-				<h1 class="text-xl font-black text-slate-900 dark:text-white">Capture Receipt</h1>
+				<h1 class="text-xl font-black text-text-primary">Capture Receipt</h1>
 				<span
-					class="rounded-full border border-emerald-300 bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+					class="rounded-full border border-success/40 bg-success/15 px-2 py-0.5 text-xs font-bold text-text-primary"
 				>
 					AI Scanner
 				</span>
 			</div>
-			<p class="text-xs text-slate-600 dark:text-slate-400">
+			<p class="text-xs text-text-secondary">
 				Auto-detects paper edges & dewarps perspective into flat scans
 			</p>
 		</div>
@@ -379,14 +404,14 @@
 		<button
 			type="button"
 			onclick={handleManualEntry}
-			class="min-h-12 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-400"
+			class="min-h-12 rounded-lg border border-border-subtle bg-bg-surface px-3 py-2 text-xs font-bold text-text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 		>
 			+ Enter Manually
 		</button>
 	</div>
 
 	<div
-		class="grid grid-cols-2 gap-2 rounded-xl bg-slate-200/80 p-1 text-xs font-bold dark:bg-slate-800"
+		class="grid grid-cols-2 gap-2 rounded-xl border border-border-subtle bg-bg-base p-1 text-xs font-bold"
 	>
 		<button
 			type="button"
@@ -394,8 +419,8 @@
 			onclick={() => (captureMode = 'camera')}
 			class="flex min-h-12 items-center justify-center gap-2 rounded-lg py-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {captureMode ===
 			'camera'
-				? 'bg-white text-navy-900 shadow-xs dark:bg-slate-900 dark:text-white'
-				: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}"
+				? 'bg-bg-surface text-text-primary shadow-xs'
+				: 'text-text-secondary hover:text-text-primary'}"
 		>
 			<Camera class="h-4 w-4" aria-hidden="true" />
 			<span>Scan with Camera</span>
@@ -407,8 +432,8 @@
 			onclick={() => (captureMode = 'upload')}
 			class="flex min-h-12 items-center justify-center gap-2 rounded-lg py-2 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary {captureMode ===
 			'upload'
-				? 'bg-white text-navy-900 shadow-xs dark:bg-slate-900 dark:text-white'
-				: 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}"
+				? 'bg-bg-surface text-text-primary shadow-xs'
+				: 'text-text-secondary hover:text-text-primary'}"
 		>
 			<Upload class="h-4 w-4" aria-hidden="true" />
 			<span>Upload Receipt File</span>
@@ -435,35 +460,30 @@
 			role="region"
 			aria-label="Receipt file upload dropzone"
 			class="relative flex min-h-96 w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all select-none {isDragging
-				? 'scale-[0.99] border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20'
-				: 'border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900'}"
+				? 'scale-99 border-success bg-success/10'
+				: 'border-border-subtle bg-bg-surface'}"
 		>
 			<div
-				class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-600 shadow-inner dark:bg-slate-800 dark:text-slate-400"
+				class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-bg-base text-text-secondary shadow-inner"
 			>
 				{#if isBusy}
-					<Loader2
-						class="h-8 w-8 animate-spin text-navy-900 dark:text-emerald-400"
-						aria-hidden="true"
-					/>
+					<Loader2 class="h-8 w-8 animate-spin text-primary" aria-hidden="true" />
 				{:else}
-					<Upload class="h-8 w-8 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+					<Upload class="h-8 w-8 text-primary" aria-hidden="true" />
 				{/if}
 			</div>
 
 			<div aria-live="polite">
 				{#if isBusy}
-					<h2 class="text-base font-bold text-slate-900 dark:text-white">
-						Processing Receipt Image...
-					</h2>
-					<p class="mt-1 max-w-xs text-xs text-slate-600 dark:text-slate-400">
+					<h2 class="text-base font-bold text-text-primary">Processing Receipt Image...</h2>
+					<p class="mt-1 max-w-xs text-xs text-text-secondary">
 						Extracting merchant, total, and category using Cloudflare Workers AI vision model.
 					</p>
 				{:else}
-					<h2 class="text-base font-bold text-slate-900 dark:text-white">
+					<h2 class="text-base font-bold text-text-primary">
 						Drop Receipt File Here or Click to Browse
 					</h2>
-					<p class="mt-1.5 max-w-sm text-xs text-slate-600 dark:text-slate-400">
+					<p class="mt-1.5 max-w-sm text-xs text-text-secondary">
 						Supports PNG, JPG, JPEG, or WebP images. Ideal for receipts saved from emails, online
 						PDF screenshots, or gallery photos.
 					</p>
@@ -498,6 +518,7 @@
 			businessCompanies={data.companies.filter((c) => !c.isPersonal)}
 			{isSaving}
 			paused={showCornerAdjust}
+			extractionFallback={isAiFallback}
 			canAdjustCorners={Boolean(rawCapture)}
 			onadjustcorners={() => (showCornerAdjust = true)}
 			onsave={handleSaveExpense}

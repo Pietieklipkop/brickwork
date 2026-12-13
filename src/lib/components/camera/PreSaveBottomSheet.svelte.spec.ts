@@ -152,4 +152,43 @@ describe('PreSaveBottomSheet.svelte (AC-16 Reimbursable Expenses)', () => {
 		await adjustBtn.click();
 		expect(onadjustcorners).toHaveBeenCalledTimes(1);
 	});
+
+	it('renders an accessible fallback notice only when extractionFallback is true', async () => {
+		const { rerender } = render(PreSaveBottomSheet, {
+			extractedData: {
+				vendorName: '',
+				amountCents: 0,
+				transactionDate: '2026-12-13',
+				suggestedCategoryId: 'cat-1',
+				confidence: 0
+			},
+			categories: dummyCategories,
+			paymentAccounts: dummyAccounts,
+			extractionFallback: true,
+			onsave: vi.fn(),
+			oncancel: vi.fn()
+		});
+
+		await expect.element(page.getByRole('status')).toBeInTheDocument();
+		await expect
+			.element(page.getByText(/Automatic receipt extraction was unavailable/i))
+			.toBeInTheDocument();
+
+		await rerender({
+			extractedData: {
+				vendorName: 'Engen Rabie Street',
+				amountCents: 64135,
+				transactionDate: '2026-12-10',
+				suggestedCategoryId: 'cat-1',
+				confidence: 1
+			},
+			categories: dummyCategories,
+			paymentAccounts: dummyAccounts,
+			extractionFallback: false,
+			onsave: vi.fn(),
+			oncancel: vi.fn()
+		});
+
+		await expect.element(page.getByRole('status')).not.toBeInTheDocument();
+	});
 });

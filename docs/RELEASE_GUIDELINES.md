@@ -172,15 +172,15 @@ Upon receiving the user's deployment request:
 
 Deployments target the following production configuration:
 
-| Resource                | Value / Identifier                              | Notes                                          |
-| :---------------------- | :---------------------------------------------- | :--------------------------------------------- |
-| **Worker Service**      | `brickwork`                                     | SvelteKit Cloudflare Workers runtime           |
-| **Cloudflare Account**  | `bdd114ffa4f8ffaaf8b1c9bb4ee1bc85`              | Primary tenant account                         |
-| **Production URL**      | `https://brickwork.dialogdev.net`               | Edge CDN custom domain                         |
-| **D1 Database Binding** | `DB` (`brickwork-db`)                           | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54`   |
-| **R2 Bucket Binding**   | `RECEIPTS_BUCKET` (`brickwork-receipts`)        | Private asset store with 5-year SARS retention |
-| **Workers AI Binding**  | `AI` (`@cf/meta/llama-3.2-11b-vision-instruct`) | Vision OCR extraction model                    |
-| **Compatibility Date**  | `2026-09-16`                                    | `nodejs_als` compatibility flag enabled        |
+| Resource                | Value / Identifier                               | Notes                                          |
+| :---------------------- | :----------------------------------------------- | :--------------------------------------------- |
+| **Worker Service**      | `brickwork`                                      | SvelteKit Cloudflare Workers runtime           |
+| **Cloudflare Account**  | `bdd114ffa4f8ffaaf8b1c9bb4ee1bc85`               | Primary tenant account                         |
+| **Production URL**      | `https://brickwork.dialogdev.net`                | Edge CDN custom domain                         |
+| **D1 Database Binding** | `DB` (`brickwork-db`)                            | UUID: `e45e4c35-4001-4892-a31c-1a21d73acf54`   |
+| **R2 Bucket Binding**   | `RECEIPTS_BUCKET` (`brickwork-receipts`)         | Private asset store with 5-year SARS retention |
+| **Workers AI Binding**  | `AI` (`@cf/meta/llama-4-scout-17b-16e-instruct`) | Vision OCR extraction model                    |
+| **Compatibility Date**  | `2026-09-16`                                     | `nodejs_als` compatibility flag enabled        |
 
 ---
 
@@ -233,15 +233,16 @@ This log is the permanent record of all production releases for the Brickwork pl
 
 ### Release Summary Table
 
-| Version       | Release Date | Branch / Commit                                                                                                          | Status                | Description                                                                                                                                                       |
-| :------------ | :----------- | :----------------------------------------------------------------------------------------------------------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **v1.0.0**    | 2026-09-16   | `main` ([`eb0dffd`](https://github.com/Pietieklipkop/brickwork/commit/eb0dffd))                                          | **Released**          | Initial production release: Full Edge PWA (AC-01 - AC-14), D1 SQLite ORM, R2 receipts, Workers AI OCR, Svelte 5 Runes.                                            |
-| **v1.1.0**    | 2026-09-17   | [`182be1c`](https://github.com/Pietieklipkop/brickwork/commit/182be1c) (`fix/v1.1-anonymize-registration-placeholders`)  | **Released (Merged)** | Fix: Anonymize registration form placeholders (John Doe, john.doe@example.com).                                                                                   |
-| **v1.2.0**    | 2026-09-17   | [`7f7090e`](https://github.com/Pietieklipkop/brickwork/commit/7f7090e) (`feat/v1.2-company-members-and-reimbursements`)  | **Released (Merged)** | Feature: Company collaboration (members & granular RBAC) & Personal reimbursable expense tracking.                                                                |
-| **v1.3.0**    | 2026-09-18   | [`0fc80fb`](https://github.com/Pietieklipkop/brickwork/commit/0fc80fb) (`feat/v1.3-dashboard-charts-date-filter-upload`) | **Released (Merged)** | Feature: Dashboard date range filtering (AC-17), visual budget Donut/Pie charts (AC-18), and dedicated digital/email receipt file upload (AC-19).                 |
-| **v1.4.0**    | 2026-09-20   | [`345c4e0`](https://github.com/Pietieklipkop/brickwork/commit/345c4e0) (`feat/v1.4-multiple-payment-cards-per-entity`)   | **Released (Merged)** | Feature: Multiple payment cards/accounts management per entity for Personal and Business profiles (AC-20).                                                        |
-| **v1.5.0**    | 2026-09-21   | [`2580cc8`](https://github.com/Pietieklipkop/brickwork/commit/2580cc8) (`feat/v1.5-receipt-ocr-filters-and-auto-crop`)   | **Released (Merged)** | Feature: Receipt OCR Preprocessing, Reticle Auto-Crop, Dual-Stream Storage & AI Prompt Optimization (AC-21).                                                      |
-| **v2.0.0-s2** | 2026-12-12   | `main` ([`096d422`](https://github.com/Pietieklipkop/brickwork/commit/096d422))                                          | **Released**          | Security & Infra Hardening (Slices 1–2): D1 migrations `0005`–`0006`, mandatory TOTP 2FA, Turnstile, rate limiting, fail-closed hooks, `brickwork.dialogdev.net`. |
+| Version       | Release Date | Branch / Commit                                                                                                              | Status                | Description                                                                                                                                                       |
+| :------------ | :----------- | :--------------------------------------------------------------------------------------------------------------------------- | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **v1.0.0**    | 2026-09-16   | `main` ([`eb0dffd`](https://github.com/Pietieklipkop/brickwork/commit/eb0dffd))                                              | **Released**          | Initial production release: Full Edge PWA (AC-01 - AC-14), D1 SQLite ORM, R2 receipts, Workers AI OCR, Svelte 5 Runes.                                            |
+| **v1.1.0**    | 2026-09-17   | [`182be1c`](https://github.com/Pietieklipkop/brickwork/commit/182be1c) (`fix/v1.1-anonymize-registration-placeholders`)      | **Released (Merged)** | Fix: Anonymize registration form placeholders (John Doe, john.doe@example.com).                                                                                   |
+| **v1.2.0**    | 2026-09-17   | [`7f7090e`](https://github.com/Pietieklipkop/brickwork/commit/7f7090e) (`feat/v1.2-company-members-and-reimbursements`)      | **Released (Merged)** | Feature: Company collaboration (members & granular RBAC) & Personal reimbursable expense tracking.                                                                |
+| **v1.3.0**    | 2026-09-18   | [`0fc80fb`](https://github.com/Pietieklipkop/brickwork/commit/0fc80fb) (`feat/v1.3-dashboard-charts-date-filter-upload`)     | **Released (Merged)** | Feature: Dashboard date range filtering (AC-17), visual budget Donut/Pie charts (AC-18), and dedicated digital/email receipt file upload (AC-19).                 |
+| **v1.4.0**    | 2026-09-20   | [`345c4e0`](https://github.com/Pietieklipkop/brickwork/commit/345c4e0) (`feat/v1.4-multiple-payment-cards-per-entity`)       | **Released (Merged)** | Feature: Multiple payment cards/accounts management per entity for Personal and Business profiles (AC-20).                                                        |
+| **v1.5.0**    | 2026-09-21   | [`2580cc8`](https://github.com/Pietieklipkop/brickwork/commit/2580cc8) (`feat/v1.5-receipt-ocr-filters-and-auto-crop`)       | **Released (Merged)** | Feature: Receipt OCR Preprocessing, Reticle Auto-Crop, Dual-Stream Storage & AI Prompt Optimization (AC-21).                                                      |
+| **v2.0.0-s2** | 2026-12-12   | `main` ([`096d422`](https://github.com/Pietieklipkop/brickwork/commit/096d422))                                              | **Released**          | Security & Infra Hardening (Slices 1–2): D1 migrations `0005`–`0006`, mandatory TOTP 2FA, Turnstile, rate limiting, fail-closed hooks, `brickwork.dialogdev.net`. |
+| **v2.1.0**    | 2026-12-13   | `main` ([`23e4912`](https://github.com/Pietieklipkop/brickwork/commit/23e4912)) (`feat/v2.1-quick-capture-corner-detection`) | **Released**          | Quick Capture CV Corner Detection Overhaul (viewport ROI masking, bright-paper isolation, Sobel fallback, anti-glare padding) & interactive `CornerAdjustModal`.  |
 
 ---
 
@@ -462,3 +463,13 @@ This log is the permanent record of all production releases for the Brickwork pl
 - **Scope & Highlights:**
   - **Strict ESLint & 0-Warning Hardening:** Removed temporary Stage 1 `'warn'` block from `eslint.config.js` and resolved all 49 pre-existing warnings (`0` errors, `0` warnings across `pnpm check` and `pnpm lint`), including `resolve()` from `$app/paths`, writable `$derived`, `SvelteURLSearchParams`, and strict `unknown` error narrowing.
   - **Release Verification:** Verified `< 85 kB` gzip client bundle budget (largest JS chunk `21,041 B` gzip, shared CSS `23,444 B` gzip), D1 Time Travel bookmark (`0000008e-00000000-00005140-0cbb436b66a4fbae842e118c662c5d47`), and production security headers on `https://brickwork.dialogdev.net`.
+
+---
+
+#### Version 2.1.0 — 2026-12-13 (Quick Capture CV Corner Detection Overhaul & Interactive Adjust Corners)
+
+- **Deployment Status:** Deployed to Cloudflare Workers from `main` (Commit: `23e4912`, Version ID: `2c5c2b20-9f3d-46c3-87dd-1f0f840096d4`, URL: `https://brickwork.dialogdev.net`)
+- **Merged PR:** `#17`
+- **Scope & Highlights:**
+  - **CV Pipeline Overhaul (`document-scanner.ts`, `image-filters.ts`):** Added visible-viewport `roi` masking (`calculateVisibleVideoRoi`), `boxBlur3x3`, `computeSobelMagnitude`, bright-paper connected-component isolation (`extractTopConnectedComponents`), Sobel edge-guided fallback for light-on-light surfaces, `scoreCandidateQuad` rejection of textured-desk false positives, and `padQuad(detectedQuad, 0.02)`.
+  - **Interactive `CornerAdjustModal.svelte`:** Non-blocking 4-corner pointer-drag and Arrow-key crop refiner accessible from `PreSaveBottomSheet.svelte` (`Adjust Corners`) using `reprocessImageBlobWithQuad` with zero extra taps on the happy path.

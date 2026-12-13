@@ -303,10 +303,10 @@ flowchart TD
   - _Given_ a captured or uploaded receipt in `PreSaveBottomSheet`, _When_ the user optionally opens **Adjust Corners** (`CornerAdjustModal`), drags or arrow-nudges the 4 corners, and taps **Apply Crop & Re-Scan**, _Then_ `reprocessImageBlobWithQuad` re-dewarps, re-enhances, and re-runs `POST /api/extract` without extra taps on the normal happy path.
 
 - **`US-010` — Workers AI Receipt Extraction & Resilient Fallback** (`UJ-003`, `UJ-004`)
-  - _As a_ user, _I want_ `POST /api/extract` to extract vendor, ZAR amount, SAST date, category, and card digits within 2s, _so that_ I don't type till-slip data manually.
+  - _As a_ user, _I want_ `POST /api/extract` to extract vendor, ZAR amount, SAST date, category, and card digits reliably, _so that_ I don't type till-slip data manually.
   - _Priority:_ Must | _State Transition:_ `dewarped -> extracting -> review | fallback_review` | _INVEST:_ Verified.
-  - _Given_ an authenticated request within `RATE_LIMITER_OCR` and compressed OCR image `<= 2 MB`, _When_ Llama-3.2 returns JSON or Markdown within `2500 ms`, _Then_ `sanitizeExtractedReceipt` normalizes integer `amountCents`, matches company categories/cards, and `aria-live="polite"` announces results.
-  - _Given_ AI failure, `2500 ms` timeout, `> 2 MB` payload (`413`), or rate-limit `429`, _When_ extraction fails, _Then_ `{ fallback: true }` opens `PreSaveBottomSheet` for manual entry without losing the image.
+  - _Given_ an authenticated request within `RATE_LIMITER_OCR` and compressed OCR image `<= 2 MB`, _When_ `@cf/meta/llama-4-scout-17b-16e-instruct` returns JSON or Markdown within `15000 ms`, _Then_ `sanitizeExtractedReceipt` normalizes integer `amountCents`, matches company categories/cards, and `aria-live="polite"` announces results.
+  - _Given_ AI failure, `15000 ms` timeout, `> 2 MB` payload (`413`), or rate-limit `429`, _When_ extraction fails, _Then_ `{ fallback: true }` opens `PreSaveBottomSheet` with a visible fallback notice for manual entry without losing the image.
 
 - **`US-011` — Pre-Save Review Bottom Sheet & Save Validation** (`UJ-003`, `UJ-004`)
   - _As a_ user, _I want_ to review/edit extracted fields in `PreSaveBottomSheet` before anything is persisted, _so that_ invalid or accidental expenses are never saved (`AC-02`).
