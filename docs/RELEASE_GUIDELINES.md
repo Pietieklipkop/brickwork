@@ -452,3 +452,13 @@ This log is the permanent record of all production releases for the Brickwork pl
 - **Scope & Highlights:**
   - **Authenticated E2E & WCAG 2.1 AA Suite (`e2e/`):** Added RFC 6238 TOTP helper (`e2e/helpers/auth.ts`), authenticated auth/2FA/backup-code/forgot-password tests, mocked `/api/extract` + fallback + invalid MIME + ledger/R2/entity-switcher tests, two-context RBAC (`403`/`409`/`401`) + reimbursement state machine tests, and authenticated `axe-core` WCAG 2.1 AA audits across `/2fa/setup`, `/dashboard`, `/expenses`, `/capture`, and `/settings`.
   - **Production Fixes Uncovered by E2E:** Fixed Svelte 5 `{6}`/`{4}` interpolation in `pattern` attributes (`src/routes/2fa/setup/+page.svelte`, `src/lib/components/settings/PaymentAccountsSection.svelte`) and fixed `workerd` `Inter-TransformStream ReadableStream.pipeTo()` error in `uploadReceiptStreamToR2` (`src/lib/server/storage.ts`).
+
+---
+
+#### Version 2.0.0 — 2026-12-13 (General Availability: Stage 4 Final Hardening & Production Release)
+
+- **Deployment Status:** Deployed to Cloudflare Workers from `main` (Commit: `1a5c1f3`, Version ID: `9395974c-100c-461e-a7aa-9a7c9f520169`, URL: `https://brickwork.dialogdev.net`)
+- **Merged PR:** `#15`
+- **Scope & Highlights:**
+  - **Strict ESLint & 0-Warning Hardening:** Removed temporary Stage 1 `'warn'` block from `eslint.config.js` and resolved all 49 pre-existing warnings (`0` errors, `0` warnings across `pnpm check` and `pnpm lint`), including `resolve()` from `$app/paths`, writable `$derived`, `SvelteURLSearchParams`, and strict `unknown` error narrowing.
+  - **Release Verification:** Verified `< 85 kB` gzip client bundle budget (largest JS chunk `21,041 B` gzip, shared CSS `23,444 B` gzip), D1 Time Travel bookmark (`0000008e-00000000-00005140-0cbb436b66a4fbae842e118c662c5d47`), and production security headers on `https://brickwork.dialogdev.net`.
