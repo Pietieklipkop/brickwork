@@ -96,9 +96,10 @@ _Empty State (`US-019`):_ When `categories.length === 0`, displays CTA linking t
 │                   ( ⚪ Shutter )                       │
 ├════════════════════════════════════════════════════════┤
 │ PreSaveBottomSheet (Slide-up Drawer — US-011)          │
-│  [Thumb 🔍]  [📐 Dewarped]  Vendor: [Woolworths    ]   │
-│  Amount (R): [349.50     ]  SAST Date: [2026-12-01 ]   │
-│  Category:   [Groceries ▼]  Card: [FNB *0855 ▼] (Auto) │
+│  [Thumb 🔍] [📐 Dewarped] [✂ Adjust Corners]           │
+│  Vendor: [Woolworths    ]  Amount (R): [349.50     ]   │
+│  SAST Date: [2026-12-01 ]  Category:   [Groceries ▼]   │
+│  Card: [FNB *0855 ▼] (Auto)                            │
 │  [ ] Reimbursable to: [Acme Ltd ▼] (Personal only)     │
 │  [ ❌ Discard ]            [ ✅ Save Expense (48px+) ] │
 └────────────────────────────────────────────────────────┘
@@ -166,8 +167,9 @@ All components strictly use Svelte 5 Runes (`$props()`, `$state()`, `$derived()`
 - `CurrencyInputField.svelte`: `{ valueCents: number; label: string; name?: string; error?: string; required?: boolean }` ([COMPONENT_SPECS.md](./COMPONENT_SPECS.md))
 - `CategoryBudgetCard.svelte`: `{ name: string; colorHex: string; spentCents: number; targetCents: number; percentage: number; status: 'normal' | 'warning' | 'over' }` ([COMPONENT_SPECS.md](./COMPONENT_SPECS.md))
 - `BudgetDonutChart.svelte`: `{ totalSpentCents: number; totalTargetCents: number; remainingCents: number; categories: CategoryBudget[] }`
-- `CameraViewfinder.svelte` + modular `CameraControls.svelte` / `ScannerOverlay.svelte`: `{ paused: boolean; oncapture: (payload: CapturePayload) => void; onfallback: (mode: 'upload' | 'manual') => void }`
-- `PreSaveBottomSheet.svelte`: `{ open: boolean; initialData: ExtractedReceipt; categories: Category[]; paymentAccounts: PaymentAccount[]; businessCompanies: Company[]; isPersonal: boolean; submitting: boolean; error?: string; onclose: () => void }`
+- `CameraViewfinder.svelte` + modular `CameraControls.svelte` / `ScannerOverlay.svelte`: `{ paused: boolean; oncapture: (file: File, previewUrl: string, ocrFile?: File, rawCapture?: { sourceBlob: Blob; initialQuad: Quad }) => void; onfallback: (mode: 'upload' | 'manual') => void }`
+- `CornerAdjustModal.svelte`: `{ imageUrl: string; initialQuad: Quad; isApplying?: boolean; onapply: (quad: Quad) => void; oncancel: () => void }` (non-blocking 4-corner pointer-drag & keyboard-arrow crop refiner)
+- `PreSaveBottomSheet.svelte`: `{ open: boolean; initialData: ExtractedReceipt; categories: Category[]; paymentAccounts: PaymentAccount[]; businessCompanies: Company[]; isPersonal: boolean; submitting: boolean; canAdjustCorners?: boolean; error?: string; onadjustcorners?: () => void; onclose: () => void }`
 - `TopBar.svelte`, `CompanyDropdown.svelte`, `BottomTabBar.svelte`: Navigation shell (`>= 48x48px` touch targets).
 - `TurnstileWidget.svelte`: `{ siteKey: string; action: 'login' | 'register' | 'forgot-password' | 'reset-password'; resetKey?: number }` (renders hidden `cf-turnstile-response` input for Form Actions)
 - `ReceiptPreviewModal.svelte`: `{ open: boolean; receiptImageKey: string | null; ocrImageKey: string | null; onclose: () => void }`

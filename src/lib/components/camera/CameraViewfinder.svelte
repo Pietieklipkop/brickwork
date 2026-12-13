@@ -8,7 +8,9 @@
 		smoothQuad,
 		quadMovement,
 		toGrayscale,
-		calculateSharpnessScore,
+		calculateQuadSharpness,
+		calculateVisibleVideoRoi,
+		calculateReticleCrop,
 		isConvexQuad,
 		type Quad,
 		type Point
@@ -16,8 +18,20 @@
 	import CameraOverlayHud from './CameraOverlayHud.svelte';
 	import CameraControlBar from './CameraControlBar.svelte';
 
+	const DEFAULT_INSET_QUAD: Quad = [
+		{ x: 0.05, y: 0.05 },
+		{ x: 0.95, y: 0.05 },
+		{ x: 0.95, y: 0.95 },
+		{ x: 0.05, y: 0.95 }
+	];
+
 	interface Props {
-		oncapture: (file: File, previewUrl: string, ocrFile?: File) => void;
+		oncapture: (
+			file: File,
+			previewUrl: string,
+			ocrFile?: File,
+			rawCapture?: { sourceBlob: Blob; initialQuad: Quad }
+		) => void;
 		isProcessing?: boolean;
 		paused?: boolean;
 	}
@@ -50,10 +64,11 @@
 	let missedDetectionFrames = 0;
 	let lastDetectTime = 0;
 	let rafId: number | null = null;
+	let offscreenCanvas: HTMLCanvasElement | null = null;
 	let flashTimeoutId: ReturnType<typeof setTimeout> | null = null;
 	let isDestroyed = false;
 
-	let stableProgress = $derived(Math.min(1, stableDurationMs / 500));
+	let stableProgress = $derived(Math.min(1, stableDurationMs / 750));
 
 	let polygonPoints = $derived(detectedQuad ? getSvgPolygonPoints(detectedQuad) : '');
 	let cornerPoints = $derived(detectedQuad ? getSvgCornerPoints(detectedQuad) : []);
@@ -155,11 +170,12 @@
 	function startDetectionLoop() {
 		stopDetectionLoop();
 
-		const offscreenCanvas = document.createElement('canvas');
+		offscreenCanvas = document.createElement('canvas');
 		const offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
 
 		const detectFrame = (timestamp: number) => {
-			if (!cameraActive || isProcessing || isFrozen || paused || !videoEl) {
+			if (!cameraActive || isProcessing || isFrozen || paused || !videoEl || !offscreenCanvas) {
+				rafId = null;
 				return;
 			}
 
@@ -184,7 +200,10 @@
 						const imgData = offscreenCtx.getImageData(0, 0, targetWidth, targetHeight);
 						const gray = toGrayscale(imgData.data, targetWidth, targetHeight);
 
-						const quad = detectReceiptQuad(gray, targetWidth, targetHeight);
+						const roi = containerEl
+							? calculateVisibleVideoRoi(containerEl.clientWidth, containerEl.clientHeight, vw, vh)
+							: undefined;
+						const quad = detectReceiptQuad(gray, targetWidth, targetHeight, { roi });
 
 						if (quad && isConvexQuad(quad)) {
 							missedDetectionFrames = 0;
@@ -193,11 +212,16 @@
 
 							if (prevQuad) {
 								const displacement = quadMovement(detectedQuad, prevQuad);
-								if (displacement < 0.015) {
+								if (displacement < 0.012) {
 									stableDurationMs += elapsed;
 
-									if (autoSnapEnabled && stableDurationMs >= 500 && !isProcessing) {
-										const sharpness = calculateSharpnessScore(gray, targetWidth, targetHeight);
+									if (autoSnapEnabled && stableDurationMs >= 750 && !isProcessing) {
+										const sharpness = calculateQuadSharpness(
+											gray,
+											targetWidth,
+											targetHeight,
+											detectedQuad
+										);
 										if (sharpness >= 12) {
 											stableDurationMs = 0;
 											takeSnapshot();
@@ -233,6 +257,11 @@
 		if (rafId !== null) {
 			cancelAnimationFrame(rafId);
 			rafId = null;
+		}
+		if (offscreenCanvas) {
+			offscreenCanvas.width = 0;
+			offscreenCanvas.height = 0;
+			offscreenCanvas = null;
 		}
 		detectedQuad = null;
 		smoothedQuad = null;
@@ -332,7 +361,7 @@
 		isCapturing = true;
 		isFrozen = true;
 
-		const activeQuad = detectedQuad ? ([...detectedQuad] as Quad) : null;
+		const activeQuad = detectedQuad ? ($state.snapshot(detectedQuad) as Quad) : null;
 		stopDetectionLoop();
 
 		isFlashing = true;
@@ -380,6 +409,41 @@
 			// Ignore data URL errors
 		}
 
+		let rawSourceBlob: Blob | null;
+		try {
+			rawSourceBlob = await new Promise<Blob | null>((resolve) =>
+				frameCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.9)
+			);
+		} catch {
+			rawSourceBlob = null;
+		}
+		if (isDestroyed) {
+			frameCanvas.width = 0;
+			frameCanvas.height = 0;
+			return;
+		}
+
+		let fallbackQuad: Quad = DEFAULT_INSET_QUAD;
+		if (!activeQuad && containerEl && reticleEl) {
+			const cRect = containerEl.getBoundingClientRect();
+			const rRect = reticleEl.getBoundingClientRect();
+			const crop = calculateReticleCrop(cRect.width, cRect.height, rRect, cRect, vw, vh, 0.02);
+			const x0 = Math.max(0, Math.min(1, crop.sx / vw));
+			const y0 = Math.max(0, Math.min(1, crop.sy / vh));
+			const x1 = Math.max(x0 + 0.05, Math.min(1, (crop.sx + crop.sw) / vw));
+			const y1 = Math.max(y0 + 0.05, Math.min(1, (crop.sy + crop.sh) / vh));
+			fallbackQuad = [
+				{ x: x0, y: y0 },
+				{ x: x1, y: y0 },
+				{ x: x1, y: y1 },
+				{ x: x0, y: y1 }
+			];
+		}
+
+		const rawCapture = rawSourceBlob
+			? { sourceBlob: rawSourceBlob, initialQuad: activeQuad ?? fallbackQuad }
+			: undefined;
+
 		try {
 			const { originalFile, ocrFile, previewUrl } = await processReceiptSnapshot(
 				frameCanvas,
@@ -387,27 +451,31 @@
 				reticleEl,
 				activeQuad
 			);
+			if (isDestroyed) {
+				if (previewUrl.startsWith('blob:')) URL.revokeObjectURL(previewUrl);
+				return;
+			}
 			statusAnnouncement = 'Receipt captured. Processing with AI vision model...';
 			isCapturing = false;
-			oncapture(originalFile, previewUrl, ocrFile);
+			oncapture(originalFile, previewUrl, ocrFile, rawCapture);
 			return;
 		} catch (err) {
 			console.warn('Optimized snapshot processing failed, using fallback:', err);
+		} finally {
+			frameCanvas.width = 0;
+			frameCanvas.height = 0;
 		}
 
-		frameCanvas.toBlob(
-			(blob) => {
-				if (isDestroyed) return;
-				isCapturing = false;
-				if (!blob) return;
-				const file = new File([blob], `receipt_${Date.now()}.webp`, { type: 'image/webp' });
-				const previewUrl = URL.createObjectURL(blob);
-				statusAnnouncement = 'Receipt captured. Processing with AI vision model...';
-				oncapture(file, previewUrl);
-			},
-			'image/webp',
-			0.85
-		);
+		if (isDestroyed) return;
+		if (rawSourceBlob) {
+			const file = new File([rawSourceBlob], `receipt_${Date.now()}.jpg`, { type: 'image/jpeg' });
+			const previewUrl = URL.createObjectURL(rawSourceBlob);
+			isCapturing = false;
+			statusAnnouncement = 'Receipt captured. Processing with AI vision model...';
+			oncapture(file, previewUrl, undefined, rawCapture);
+		} else {
+			isCapturing = false;
+		}
 	}
 
 	async function handleFileSelected(e: Event) {
@@ -437,21 +505,27 @@
 			}
 			statusAnnouncement = 'Receipt optimized. Processing with AI vision model...';
 			isCapturing = false;
-			oncapture(originalFile, previewUrl, ocrFile);
+			oncapture(originalFile, previewUrl, ocrFile, {
+				sourceBlob: file,
+				initialQuad: DEFAULT_INSET_QUAD
+			});
 		} catch (err) {
 			if (isDestroyed) return;
 			console.warn('Uploaded image enhancement failed, using raw fallback:', err);
 			const previewUrl = URL.createObjectURL(file);
 			statusAnnouncement = 'Receipt selected. Processing with AI vision model...';
 			isCapturing = false;
-			oncapture(file, previewUrl, file);
+			oncapture(file, previewUrl, file, {
+				sourceBlob: file,
+				initialQuad: DEFAULT_INSET_QUAD
+			});
 		}
 	}
 </script>
 
 <div
 	bind:this={containerEl}
-	class="relative flex h-full max-h-[75vh] min-h-[420px] w-full flex-col items-center justify-center overflow-hidden rounded-2xl bg-black shadow-2xl select-none"
+	class="relative flex h-full max-h-[75vh] min-h-96 w-full flex-col items-center justify-center overflow-hidden rounded-2xl bg-black shadow-2xl select-none"
 >
 	<!-- Screen Reader Accessibility Announcer (WCAG SC 4.1.3) -->
 	<div aria-live="polite" class="sr-only">

@@ -83,7 +83,7 @@ sequenceDiagram
   4. `PreSaveBottomSheet` opens with extracted vendor, ZAR amount, SAST date, suggested category, and auto-matched card; user reviews and taps **Save Expense**.
   5. Server validates via Valibot, checks RBAC, computes SHA-256 digests (`receipt_sha256`, `ocr_sha256`), uploads both streams to R2, inserts `expense` + `ocr_accuracy_log` + `audit_log` in D1, and redirects to `/dashboard`.
 - **Unhappy / Edge Paths:** Camera permission denied / iOS Safari (`DEF-001`); AI timeout (>2.5s) or rate-limit (`429`); R2 upload failure (`500`); future SAST date or `amountCents <= 0` (`400`).
-- **Recovery Path:** Camera denial offers "Retry Camera", **Upload File** dropzone, or **Enter Manually** (opening `PreSaveBottomSheet` directly with `fallback_review` and no image); AI failure returns `{ fallback: true }` opening `PreSaveBottomSheet` with blank editable fields + captured image; R2 upload failure returns `500` without creating an orphaned D1 row and **preserves all edited fields and captured image blobs in `PreSaveBottomSheet`** for immediate retry.
+- **Recovery Path:** Camera denial offers "Retry Camera", **Upload File** dropzone, or **Enter Manually** (opening `PreSaveBottomSheet` directly with `fallback_review` and no image); if auto-crop or auto-dewarp misses a slip edge, the user can optionally tap **Adjust Corners** in `PreSaveBottomSheet` (non-blocking; zero extra taps on happy path) to drag/nudge the 4 corners and re-dewarp/re-extract; AI failure returns `{ fallback: true }` opening `PreSaveBottomSheet` with blank editable fields + captured image; R2 upload failure returns `500` without creating an orphaned D1 row and **preserves all edited fields and captured image blobs in `PreSaveBottomSheet`** for immediate retry.
 
 ```mermaid
 flowchart TD
@@ -300,6 +300,7 @@ flowchart TD
   - _Priority:_ Must | _State Transition:_ `captured -> dewarped` | _INVEST:_ Verified.
   - _Given_ 4 detected corners, _When_ processing runs, _Then_ Heckbert homography unwarps the slip, producing a natural `.webp` and high-contrast `-ocr.jpg` with zero EXIF metadata.
   - _Given_ degenerate/undetected corners, _When_ processing runs, _Then_ the pipeline seamlessly falls back to reticle-guide cropping without throwing.
+  - _Given_ a captured or uploaded receipt in `PreSaveBottomSheet`, _When_ the user optionally opens **Adjust Corners** (`CornerAdjustModal`), drags or arrow-nudges the 4 corners, and taps **Apply Crop & Re-Scan**, _Then_ `reprocessImageBlobWithQuad` re-dewarps, re-enhances, and re-runs `POST /api/extract` without extra taps on the normal happy path.
 
 - **`US-010` — Workers AI Receipt Extraction & Resilient Fallback** (`UJ-003`, `UJ-004`)
   - _As a_ user, _I want_ `POST /api/extract` to extract vendor, ZAR amount, SAST date, category, and card digits within 2s, _so that_ I don't type till-slip data manually.
