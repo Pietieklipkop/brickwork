@@ -51,5 +51,5 @@ Every slice PR must pass all 6 CI gates before merge:
 - [x] D1 automated backups / Time Travel verified via `pnpm exec wrangler d1 time-travel info brickwork-db` (bookmark `0000008e-00000000-00005140-0cbb436b66a4fbae842e118c662c5d47`)
 - [x] Remote `d1_migrations` reconciled before applying `0005_*.sql` (`pnpm exec wrangler d1 migrations apply DB --remote`)
 - [x] Secrets provisioned (`BETTER_AUTH_SECRET`, `TURNSTILE_SECRET_KEY`)
-- [ ] Explicit user deployment authorization received before `pnpm exec wrangler deploy` from `main` (final `v2.0.0` GA after Stage 4 PR merge)
-- [x] Post-deploy health check verified at `https://brickwork.dialogdev.net` (`v2.0.0-rc2` deployed from `2a20757`, Version ID `54f4ca21-73fa-4a46-8e23-8932e7129b24`) and logged in [RELEASE_GUIDELINES.md](./RELEASE_GUIDELINES.md)
+- [x] Explicit user deployment authorization received before `pnpm exec wrangler deploy` from `main`
+- [x] Post-deploy health check verified at `https://brickwork.dialogdev.net` (`v2.0.0` GA deployed from `1a5c1f3`, Version ID `9395974c-100c-461e-a7aa-9a7c9f520169`) and logged in [RELEASE_GUIDELINES.md](./RELEASE_GUIDELINES.md)
